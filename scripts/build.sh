@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+output="${LOCALLINK_BUILD_DIR:-dist}"
+app="$output/LocalLink.app"
+mkdir -p "$app/Contents/"{MacOS,Helpers}
+export CGO_ENABLED=0
+env GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' -o "$output/LocalLink-Windows-x64.exe" ./cmd/locallink
+env GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags '-s -w' -o "$app/Contents/Helpers/locallink" ./cmd/locallink
+cp platform/mac/Info.plist "$app/Contents/Info.plist"
+swift_flags=()
+if [[ -n "${LOCALLINK_SWIFT_CACHE:-}" ]]; then
+    swift_flags+=(-module-cache-path "$LOCALLINK_SWIFT_CACHE")
+fi
+swiftc ${swift_flags[@]+"${swift_flags[@]}"} -parse-as-library -O -target arm64-apple-macosx14.0 platform/mac/*.swift platform/mac/media/{HEVC,HardwareDecoder}.swift -o "$app/Contents/MacOS/LocalLink"
+identity="${LOCALLINK_SIGN_IDENTITY:--}"
+codesign --force --sign "$identity" --identifier com.locallink.desktop.helper "$app/Contents/Helpers/locallink"
+codesign --force --sign "$identity" "$app"
+codesign --verify --deep --strict "$app"

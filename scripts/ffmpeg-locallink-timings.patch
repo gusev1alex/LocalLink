@@ -1,0 +1,159 @@
+--- a/libavfilter/vsrc_ddagrab.c
++++ b/libavfilter/vsrc_ddagrab.c
+@@ -76,6 +76,7 @@
+     AVRational time_base;
+     int64_t time_frame;
+     int64_t time_timeout;
++    HANDLE pace_timer;
+     int64_t first_pts;
+ 
+     DXGI_FORMAT raw_format;
+@@ -147,6 +148,8 @@
+ {
+     DdagrabContext *dda = avctx->priv;
+ 
++    if (dda->pace_timer)
++        CloseHandle(dda->pace_timer);
+     release_resource(&dda->blend_state);
+     release_resource(&dda->blend_state_xor);
+     release_resource(&dda->sampler_state);
+@@ -200,6 +203,14 @@
+         return AVERROR_EXTERNAL;
+     }
+ 
++    /* LocalLink: report the actual capture adapter, never display content. */
++    if (getenv("LOCALLINK_VIDEO_TIMINGS")) {
++        DXGI_ADAPTER_DESC desc;
++        if (SUCCEEDED(IDXGIAdapter_GetDesc(dxgi_adapter, &desc)))
++            fprintf(stderr, "LL DXGI %08x%08x %04x:%04x\n",
++                    (unsigned)desc.AdapterLuid.HighPart, (unsigned)desc.AdapterLuid.LowPart,
++                    desc.VendorId, desc.DeviceId);
++    }
+     hr = IDXGIAdapter_EnumOutputs(dxgi_adapter, dda->output_idx, &dxgi_output);
+     IDXGIAdapter_Release(dxgi_adapter);
+     dxgi_adapter = NULL;
+@@ -694,7 +705,9 @@
+ 
+     hr = IDXGIOutputDuplication_AcquireNextFrame(
+         dda->dxgi_outdupl,
+-        dda->time_timeout,
++        // The frame deadline has already elapsed. Poll a ready desktop
++        // or repeat the previous texture without waiting a second time.
++        !need_frame && dda->dup_frames && dda->last_frame->buf[0] ? 0 : dda->time_timeout,
+         &frame_info,
+         &desktop_resource);
+     if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
+@@ -902,6 +915,11 @@
+     dda->width -= FFMAX(dda->width - dda->raw_width + dda->offset_x, 0);
+     dda->height -= FFMAX(dda->height - dda->raw_height + dda->offset_y, 0);
+ 
++    // Only the capture thread needs precise wakeups. Older Windows builds
++    // can reject CREATE_WAITABLE_TIMER_HIGH_RESOLUTION (0x2).
++    if (!dda->pace_timer && dda->dup_frames)
++        dda->pace_timer = CreateWaitableTimerExW(NULL, NULL, 0x2,
++                                                 TIMER_MODIFY_STATE | SYNCHRONIZE);
+     dda->time_base  = av_inv_q(dda->framerate);
+     dda->time_frame = av_gettime_relative() / av_q2d(dda->time_base);
+     dda->time_timeout = av_rescale_q(1, dda->time_base, (AVRational) { 1, 1000 }) / 2;
+@@ -1086,7 +1104,7 @@
+     D3D11_BOX box = { 0 };
+ 
+     int64_t time_frame = dda->time_frame;
+-    int64_t now, delay;
++    int64_t now, delay, acquired_at;
+     AVFrame *frame = NULL;
+     HRESULT hr;
+     int ret;
+@@ -1102,14 +1120,22 @@
+         now = av_gettime_relative();
+         delay = time_frame * av_q2d(dda->time_base) - now;
+         if (delay <= 0) {
+-            if (delay < -TIMER_RES64 * av_q2d(dda->time_base)) {
+-                time_frame += TIMER_RES64;
+-            }
++            // Skip expired deadlines after downstream backpressure.
++            int64_t missed = (-delay) / (TIMER_RES64 * av_q2d(dda->time_base));
++            time_frame += missed * TIMER_RES64;
+             break;
+         }
++        if (dda->pace_timer) {
++            LARGE_INTEGER due;
++            due.QuadPart = -10 * delay;
++            if (SetWaitableTimer(dda->pace_timer, &due, 0, NULL, NULL, FALSE) &&
++                WaitForSingleObject(dda->pace_timer, INFINITE) == WAIT_OBJECT_0)
++                continue;
++        }
+         av_usleep(delay);
+     }
+ 
++    acquired_at = now; /* LocalLink: after pacing, before AcquireNextFrame. */
+     if (!dda->first_pts)
+         dda->first_pts = now;
+     now -= dda->first_pts;
+@@ -1137,6 +1163,7 @@
+ 
+         av_log(avctx, AV_LOG_DEBUG, "Duplicated output frame\n");
+ 
++        acquired_at = 0;
+         goto frame_done;
+     } else if (ret == AVERROR(EAGAIN)) {
+         av_log(avctx, AV_LOG_VERBOSE, "Initial DDA AcquireNextFrame timeout!\n");
+@@ -1218,6 +1245,12 @@
+         return ret;
+ 
+ frame_done:
++    /* LocalLink: host-side acquisition through submission of the copy, in us.
++     * A static desktop repeat is not a new acquisition. */
++    if (getenv("LOCALLINK_VIDEO_TIMINGS"))
++        fprintf(stderr, "LL capture %lld %d\n",
++                acquired_at ? (long long)(av_gettime_relative() - acquired_at) : -1LL,
++                (int)dda->raw_format);
+     frame->pts = now;
+     dda->time_frame = time_frame;
+ 
+--- a/libavcodec/nvenc.c
++++ b/libavcodec/nvenc.c
+@@ -822,6 +822,22 @@
+         else if (d3d11_device_hwctx) {
+             ctx->d3d11_device = d3d11_device_hwctx->device;
+             ID3D11Device_AddRef(ctx->d3d11_device);
++            /* LocalLink: record the adapter submitted to NVENC separately. */
++            if (getenv("LOCALLINK_VIDEO_TIMINGS")) {
++                IDXGIDevice *dxgi = NULL;
++                IDXGIAdapter *adapter = NULL;
++                DXGI_ADAPTER_DESC desc;
++                if (SUCCEEDED(ID3D11Device_QueryInterface(ctx->d3d11_device, &IID_IDXGIDevice, (void**)&dxgi))) {
++                    if (SUCCEEDED(IDXGIDevice_GetAdapter(dxgi, &adapter))) {
++                        if (SUCCEEDED(IDXGIAdapter_GetDesc(adapter, &desc)))
++                            fprintf(stderr, "LL NVENC %08x%08x %04x:%04x\n",
++                                    (unsigned)desc.AdapterLuid.HighPart, (unsigned)desc.AdapterLuid.LowPart,
++                                    desc.VendorId, desc.DeviceId);
++                        IDXGIAdapter_Release(adapter);
++                    }
++                    IDXGIDevice_Release(dxgi);
++                }
++            }
+         }
+ #endif
+ 
+--- a/fftools/ffmpeg_mux.c
++++ b/fftools/ffmpeg_mux.c
+@@ -200,6 +200,18 @@
+     }
+     ms->last_mux_dts = pkt->dts;
+ 
++    /* LocalLink: emit all matched frame timings, including small stages
++     * normally omitted by debug_ts. Missing timestamps remain unknown. */
++    if (getenv("LOCALLINK_VIDEO_TIMINGS") && pkt->opaque_ref) {
++        const FrameData *fd = (FrameData*)pkt->opaque_ref->data;
++        int64_t fp = fd->wallclock[LATENCY_PROBE_FILTER_PRE];
++        int64_t fq = fd->wallclock[LATENCY_PROBE_FILTER_POST];
++        int64_t ep = fd->wallclock[LATENCY_PROBE_ENC_PRE];
++        int64_t eq = fd->wallclock[LATENCY_PROBE_ENC_POST];
++        fprintf(stderr, "LL stages %lld %lld\n",
++                fp >= 0 && fq >= fp ? (long long)(fq - fp) : -1LL,
++                ep >= 0 && eq >= ep ? (long long)(eq - ep) : -1LL);
++    }
+     if (debug_ts)
+         mux_log_debug_ts(ost, pkt);
+ 

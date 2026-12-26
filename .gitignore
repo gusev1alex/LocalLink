@@ -1,0 +1,14 @@
+dist/
+.cache/
+.DS_Store
+*.dSYM
+.vendor/
+*.seed
+*.pem
+*.p12
+*.key
+*.ndjson*
+*.zip
+*.exe
+*.log
+__pycache__/
