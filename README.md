@@ -1,44 +1,113 @@
-# LocalLink
+<div align="center">
+  <img src="assets/icon.svg" width="100" alt="LocalLink icon"/>
+  <h1>LocalLink</h1>
+  <p><strong>Your PC. Your Mac. One local network.</strong></p>
+  <p>Native Windows desktop streaming, remote input and file transfer for Apple Silicon Macs.</p>
+  <a href="https://github.com/gusev1alex/LocalLink/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/gusev1alex/LocalLink?style=flat-square&color=b37b5e"/></a>
+  <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-343632?style=flat-square"/>
+  <img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-343632?style=flat-square"/>
+  <img alt="Go and Swift" src="https://img.shields.io/badge/Go%20%2B%20Swift-native-789581?style=flat-square"/>
+  <p><a href="#download">Download</a> · <a href="#features">Features</a> · <a href="#interface">Interface</a> · <a href="#developer-mode">Developer mode</a> · <a href="#build">Build</a> · <a href="docs/START-HERE.md">Русская инструкция</a></p>
+</div>
 
-Удалённый рабочий стол Windows x64 на Mac с Apple Silicon и передача файлов по локальной сети. Клиент использует VideoToolbox, хост поддерживает аппаратное кодирование NVENC. Разрешение, частота и глубина цвета зависят от активного выхода и возможностей оборудования. Рабочий стол доступен после обычного входа в Windows.
+## About
 
-[Первый запуск](docs/START-HERE.md) · [Релизы](https://github.com/gusev1alex/LocalLink/releases) · [Обновление и откат](docs/RELEASE-0.11.12.md) · [Сторонние компоненты](docs/THIRD-PARTY-NOTICES.md)
+LocalLink connects an interactive Windows desktop to an Apple Silicon Mac directly over a trusted LAN. It aims to keep latency low, preserve image quality and make desktop control and file transfers available in one native app. No account or cloud relay is needed for the connection.
 
-## Что изменилось в 0.11.12
+<p align="center"><img src="assets/architecture.svg" alt="LocalLink architecture" width="850"/></p>
 
-Две верхние вкладки, шесть тем оформления и отдельная панель измерений на Mac. Для PT Serif нужен установленный шрифт. На совместимой паре клиент передаёт кадр декодеру сразу после метки конца пакета. В обычном режиме подробная диагностика выключена. [Инструкция по записи и ограничения измерений](docs/RELEASE-0.11.12.md).
+## Download
 
-## Сеть и доверие
+| Platform | Package |
+| --- | --- |
+| macOS · Apple Silicon | [LocalLink 0.11.12 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/LocalLink-0.11.12-macOS-arm64.zip) |
+| Windows · x64 | [LocalLink 0.11.12 · installer](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/LocalLink-0.11.12-x64.exe) |
+| Windows · portable + corresponding FFmpeg sources | [LocalLink 0.11.12 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/LocalLink-0.11.12-Windows-x64.zip) |
 
-Сравните метку при первом сопряжении и выдайте только нужные права. LocalLink проверяет отпечатки сертификатов TLS на обеих сторонах. Файлы используют TCP 43134, рабочий стол и звук TCP 43135, поиск UDP 43134. Дополнительная служба статуса использует UDP 43136 и не выполняет вход в систему. Не открывайте порты в интернет. Служба, драйвер и изменение параметров экрана не требуются для обновления.
+[All releases](https://github.com/gusev1alex/LocalLink/releases) · [Release notes](docs/RELEASE-0.11.12.md) · [Signed manifest](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/manifest.json) · [Manifest signature](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/manifest.sig)
 
-Рабочий стол, ввод и файлы передаются напрямую. Для обновлений клиент отдельно обращается к GitHub по HTTPS без токена и без сведений о паре. GitHub видит сетевой адрес и запрошенный файл. Автопроверка включена по умолчанию. На Mac она отключается в «Настройки → Диагностика», на ПК в «Настройки → Авто». При запуске и затем через 12 часов проверяется выбранный сборкой канал. Офлайн-ошибки увеличивают интервал повторов с 15 минут до 12 часов. Проверить вручную можно кнопкой «Проверить обновления».
+**First connection**
 
-## Сборка
+1. Install the Windows host and launch it in an ordinary signed-in Windows session.
+2. Extract the Mac app and move it to Applications.
+3. On the same trusted local network, pair the devices, compare the code on both screens and authorize only the required capabilities.
+4. Choose the computer on Mac and connect using the Auto display profile. Use **Ctrl + Option + Shift + M** to open the session menu.
 
-Нужны macOS на Apple Silicon, Xcode Command Line Tools со Swift, Go 1.25 или новее. Для Windows-помощников понадобятся Zig с поддержкой x86_64-windows-gnu, pkg-config, make, patch и стандартные архиваторы. Используйте чистую копию проекта и путь без пробелов. Не помещайте локальные конфигурации, ключи или журналы в эту папку.
+The Mac package is ad-hoc signed, not notarized; the Windows installer is not Authenticode signed. Preserve OS security checks. Drivers are not bundled. The previous 0.11.10 build needs a one-time manual installation before the signed update mechanism is available.
 
-```bash
+## Features
+
+| Feature | Behavior |
+| --- | --- |
+| Native desktop | Windows capture with DXGI / D3D11 and NVENC, Mac decode with VideoToolbox. H.264 and HEVC; actual resolution and bit depth depend on hardware. |
+| Remote control | Mouse and keyboard forwarding with explicit device permissions. |
+| Sound | Desktop audio and microphone return path; requires compatible configured hardware/software. |
+| File transfer | Direct local transfers, resumable downloads and SHA-256 checks. |
+| Display profile | Auto profile follows the Mac display; virtual displays require a separate supported driver. |
+| Appearance | Six monochrome, accent and multicolor themes; configurable accent and session panel opacity. |
+| Diagnostics | Developer mode with timing plots, sample statistics and transferable timestamped diagnostic logs. |
+| Updates | Automatic GitHub check and verified package download. User confirms installation; no background execution of downloads. |
+
+## Interface
+
+The UI uses neutral backgrounds, restrained accents, soft depth, fine-grain texture and separate Connections and Files tabs. PT Serif is used when installed. Windows uses a native system frame.
+
+<table>
+<tr>
+<td align="center"><img src="assets/screens/connections-2.png" alt="Light connections screen" width="430"/><br/><sub>Light · single accent</sub></td>
+<td align="center"><img src="assets/screens/connections-3.png" alt="Dark connections screen" width="430"/><br/><sub>Dark · single accent</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="assets/screens/files-2.png" alt="File transfer" width="430"/><br/><sub>Files · transfer progress</sub></td>
+<td align="center"><img src="assets/screens/settings-2.png" alt="Appearance settings" width="430"/><br/><sub>Settings · theme and panel opacity</sub></td>
+</tr>
+</table>
+
+Screens rendered from the actual macOS SwiftUI views of 0.11.12 using isolated demonstration data; not a screenshot of a live connection. [All six themes and design review](docs/INTERFACE.md).
+
+## Developer mode
+
+Open the gear → Diagnostics and display → Developer mode on Mac. Choose local or both devices before connecting. For Windows recording, authorize the same session ID on the host. Export matching logs after the session.
+
+- **P50 (median):** half of measured values are at or below it.
+- **P95:** 95% of samples are at or below it; useful for intermittent stalls.
+- **P99:** 99% of samples are at or below it; highlights rarer spikes.
+
+Frame intervals measure cadence, not mouse-to-screen delay. Packet counts include repeats. GPU load, physical scanout and full click-to-photon timing are not yet available in the overlay. See [recording instructions](docs/RELEASE-0.11.12.md).
+
+### Measured improvements
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| H.264 frame preparation, synthetic Mac test (median) | 7.30 ms | 0.10 ms |
+| HEVC frame preparation, synthetic Mac test (median) | 7.16 ms | 0.17 ms |
+| Initial Mac audio queue, synthetic test | 40 ms | 20 ms |
+
+The 0.11.12 video test uses 24 synthetic 2560×1440 frames per codec and a target cadence of 165 Hz. Decoder time itself increased slightly in this short test. These are isolated stage measurements, not gaming latency. Real Windows/Mac 0.11.12 streaming, gaming FPS, 10-bit capture, physical input and audio remain unverified.
+
+## Network and security
+
+Media, input and files travel directly using TLS with paired certificate fingerprints. Discovery uses UDP 43134; files and pairing TCP 43134; media/control TCP 43135; optional boot status UDP 43136. Do not expose the ports to the Internet. Remote control does not bypass Windows login.
+
+Update checks are separate HTTPS requests to GitHub. The client verifies an Ed25519-signed manifest, version, platform, file size and SHA-256 before staging downloads. Installation remains explicit. Manifest signing is not an OS publisher signature.
+
+## Build
+
+- `cmd/` — Go host, client commands and release tooling.
+- `internal/` — transport, authentication, diagnostics and update logic.
+- `platform/mac/` — native SwiftUI/AppKit interface and VideoToolbox decoder.
+- `scripts/` — build, packaging, diagnostics and verification.
+- `docs/` — usage, release notes, build/release procedure and notices.
+
+Apple Silicon Mac, Xcode Command Line Tools and Go 1.25+. Full Windows packaging also requires Zig and additional tools. See [complete Russian build and release guide](docs/BUILD-AND-RELEASE.ru.md).
+
+```sh
 git clone https://github.com/gusev1alex/LocalLink.git
 cd LocalLink
 go test ./internal/update ./internal/transfer -run 'TestReleaseChecks|TestRedirectAndVersions|TestUpdateWhileViewing'
 bash scripts/build.sh
 ```
 
-Команда build.sh создаёт dist/LocalLink.app и dist/LocalLink-Windows-x64.exe без дополнительных помощников. Для полного выпуска запустите в чистом дереве следующую команду.
+[Third-party notices](docs/THIRD-PARTY-NOTICES.md) · [FFmpeg licensing](https://ffmpeg.org/legal.html)
 
-```bash
-bash scripts/release.sh build
-```
-
-Сценарий собирает WASAPI и FFmpeg, проверяет архивы зависимостей по SHA-256, создаёт и проверяет установщик Windows и два ZIP в dist/releases/vVERSION. Для повторной сборки используйте чистое дерево. FFmpeg работает отдельным процессом. Включайте Windows ZIP вместе с установщиком, так как ZIP содержит исходные архивы, патч, сценарий сборки и текст лицензии. Драйверы в комплект не входят. [Условия FFmpeg](https://ffmpeg.org/legal.html).
-
-## Выпуск владельцем
-
-1. Синхронно измените Version в internal/transfer/host.go, version в scripts/package.sh и CFBundleShortVersionString в platform/mac/Info.plist. Увеличьте CFBundleVersion и добавьте docs/RELEASE-VERSION.md. Форматы версий — X.Y.Z для stable и X.Y.Z-rc.N для preview, где N начинается с 1. Каждая версия уникальна. Не заменяйте подписанные файлы задним числом.
-2. Проверьте изменения и отправьте только проверенный исходный код в main. Создайте полную сборку командой выше. Проверьте установку, сохранность прав и откат на обеих системах. По умолчанию Mac использует ad-hoc подпись, Windows не получает Authenticode. Для собственной подписи Mac задайте LOCALLINK_SIGN_IDENTITY. Подпись манифеста не заменяет доверие ОС. Не отключайте Gatekeeper или SmartScreen.
-3. На компьютере выпуска уже должен быть защищённый ключ владельца. Сравните результат `go run ./cmd/release public` с internal/update/public.go. Этот вывод содержит только открытый ключ. Для независимого проекта без ключа команда `go run ./cmd/release init` однократно создаёт новый ключ в отдельном каталоге LocalLink-Releases в пользовательской Library/Application Support и выводит публичную часть. В таком проекте до сборки замените публичную часть и адрес проекта в коде и сценариях. Не заменяйте действующий ключ в существующем канале без отдельной миграции доверия. Закрытый ключ не загружается на GitHub.
-4. После проверки авторизации GitHub CLI запустите `bash scripts/release.sh draft`. Сценарий сверяет коммит с main, проверяет состав, подписывает manifest.json и проверяет подпись и все три файла. В GitHub Releases появится черновик с пятью файлами. При необходимости локально проверьте его командой `go run ./cmd/release verify 0.11.12 dist/releases/v0.11.12`, подставив нужную версию.
-5. Сверьте тег, целевой коммит, SHA-256, статус prerelease и комплектность. После проверки опубликуйте черновик в GitHub Releases. Первая версия с поддержкой проверки устанавливается вручную. Для проверки доступа к каналу на Mac используйте `dist/LocalLink.app/Contents/Helpers/locallink updates stable once`. Эта команда загружает более новый подтверждённый пакет, если он имеется.
-
-Клиент проверяет подпись Ed25519 над точными байтами manifest.json, репозиторий, канал, версию, платформу, имя, размер и SHA-256. Выбор производится среди последних 30 записей Releases. Более старые номера и изменённый манифест для уже принятой версии отклоняются. Локальная история проверок хранится в каталоге Updates. При недоступности GitHub данные не загружаются. Установка выполняется вручную после завершения сеансов. Готовый пакет не запускается фоновым процессом.
+LocalLink is a public source repository; no separate project-wide software license has been declared here. Third-party components retain their respective licenses.

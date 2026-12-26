@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="330" viewBox="0 0 960 330" role="img" aria-label="Direct local connection from Apple Silicon Mac to Windows">
+<rect x="0" y="0" width="960" height="330" rx="28" fill="#f3f2ef"/>
+<g font-family="Arial,sans-serif" fill="#2b2c2a">
+<text x="34" y="40" font-size="15" font-weight="bold" letter-spacing="2">LOCAL FIRST</text>
+<text x="926" y="40" font-size="13" text-anchor="end" fill="#666863">No cloud relay · TLS 1.3</text>
+<rect x="37" y="69" width="265" height="178" rx="20" fill="#fff"/><rect x="658" y="69" width="265" height="178" rx="20" fill="#fff"/>
+<text x="60" y="101" font-size="13" font-weight="bold" letter-spacing="1.2" fill="#6a6d65">WINDOWS HOST</text>
+<text x="60" y="132" font-family="Georgia,serif" font-size="23" font-weight="bold">Capture &amp; encode</text>
+<text x="60" y="160" font-size="15">DXGI · D3D11 · NVENC</text><text x="60" y="183" font-size="15">WASAPI · native input</text><text x="60" y="222" font-size="13" fill="#666863">Go + native Windows UI</text>
+<text x="681" y="101" font-size="13" font-weight="bold" letter-spacing="1.2" fill="#6a6d65">APPLE SILICON CLIENT</text>
+<text x="681" y="132" font-family="Georgia,serif" font-size="23" font-weight="bold">Decode &amp; display</text>
+<text x="681" y="160" font-size="15">VideoToolbox · AppKit</text><text x="681" y="183" font-size="15">SwiftUI · keyboard &amp; mouse</text><text x="681" y="222" font-size="13" fill="#666863">Go + native macOS UI</text>
+<path d="M313 118H644" stroke="#b37b5e" stroke-width="2.5"/><path d="m633 112 11 6-11 6" stroke="#b37b5e" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="380" y="101" width="200" height="32" rx="16" fill="#f3e5db"/><text x="480" y="121" text-anchor="middle" font-size="14">Video · desktop audio</text>
+<path d="M644 167H313" stroke="#769781" stroke-width="2.5"/><path d="m324 161-11 6 11 6" stroke="#769781" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="392" y="151" width="176" height="32" rx="16" fill="#e1e9e1"/><text x="480" y="171" text-anchor="middle" font-size="14">Input · microphone</text>
+<path d="M313 216H644" stroke="#969991" stroke-width="2"/><path d="m324 210-11 6 11 6m309-12 11 6-11 6" stroke="#969991" fill="none" stroke-width="2"/>
+<rect x="405" y="200" width="150" height="32" rx="16" fill="#e8e7e2"/><text x="480" y="220" text-anchor="middle" font-size="14">File transfer</text>
+<rect x="37" y="266" width="886" height="43" rx="15" fill="#e4e6df"/>
+<text x="56" y="292" font-size="14" font-weight="bold">GitHub Releases</text><text x="201" y="292" font-size="14">Optional HTTPS update checks · signed manifest · SHA-256 · manual install</text>
+</g></svg>
