@@ -45,6 +45,18 @@ func oneVideoRTT(ctx context.Context, c *http.Client, endpoint string) (time.Dur
 	response.Body.Close()
 	if t != nil && response.StatusCode == http.StatusNoContent {
 		after := t.elapsed()
+		if line := response.Header.Get("X-LocalLink-Stats"); len(line) > 0 && len(line) < 512 {
+			valid := true
+			for _, c := range line {
+				if (c < '0' || c > '9') && c != ',' && c != '-' {
+					valid = false
+					break
+				}
+			}
+			if valid {
+				t.snapshot.Store(line)
+			}
+		}
 		if host, e := strconv.ParseInt(response.Header.Get("X-LocalLink-Trace-Time"), 10, 64); e == nil && host >= 0 {
 			t.clockSample(response.Header.Get(traceEpochHeader), host, before, after)
 		}
@@ -76,6 +88,11 @@ func sampleVideoRTT(ctx context.Context, c *http.Client, endpoint string, report
 			}
 			if d > 0 {
 				report(fmt.Sprintf("rtt-us=%d", d.Microseconds()))
+				if t := TraceFrom(ctx); t != nil {
+					if line, ok := t.snapshot.Load().(string); ok {
+						report("host-stats=" + line)
+					}
+				}
 			}
 		}
 	}()

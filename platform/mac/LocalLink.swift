@@ -55,6 +55,22 @@ struct FileReceipt: Decodable {
 }
 
 @MainActor final class FilesModel: ObservableObject {
+    let offlineReview = DeskStyle.review
+    @Published var online: Set<String> = []
+    private var statusChecks = Set<String>()
+    func refreshPresence() {
+        guard !offlineReview, !sessionPhase.active, !stopping else { return }
+        for item in devices.prefix(20) where statusChecks.insert(item.id).inserted {
+            var valid = false
+            _ = command(["host-status",item.host],pin:item.pin,output:{ text in
+                if let status = try? JSONDecoder().decode(HostStatus.self,from:Data(text.utf8)) { valid = status.screen }
+            },finish:{ [weak self] code in
+                guard let self else {return}
+                statusChecks.remove(item.id)
+                if valid && code == 0 { online.insert(item.id) } else { online.remove(item.id) }
+            })
+        }
+    }
     @Published var bind = ""
     @Published var folder = UserDefaults.standard.string(forKey: "llReceiveFolder") ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path ?? NSHomeDirectory()
     @Published var automaticReceive = UserDefaults.standard.bool(forKey: "llReceiveAtLaunch")
@@ -99,7 +115,7 @@ struct FileReceipt: Decodable {
         }, finish: { _ in })
     }
     func locate(_ device: PairedDevice, manual: String = "") {
-        guard loadedDevices, looking.insert(device.pin).inserted else { return }
+        guard !offlineReview, loadedDevices, looking.insert(device.pin).inserted else { return }
         searchNotice = "Проверяю адрес по сертификату…"
         if manual.isEmpty && selectedDeviceID == device.id {
             networkPath.check(address: device.address) { [weak self] result in
@@ -139,6 +155,7 @@ struct FileReceipt: Decodable {
         })
     }
     func checkService() {
+        guard !offlineReview else {return}
         guard let device = selectedDevice else { return }
         serviceNotice = "Проверяю службу…"
         _ = command(["boot-status", device.host, device.pin], output: { [weak self] line in
@@ -155,7 +172,7 @@ struct FileReceipt: Decodable {
         } else if automaticReceiver && listening { receive() }
     }
     private func startTrustedReceiver() {
-        guard !stopping, automaticReceive, !listening, !bind.isEmpty, !folder.isEmpty,
+        guard !offlineReview, !stopping, automaticReceive, !listening, !bind.isEmpty, !folder.isEmpty,
               devices.contains(where: { $0.receive_files }) else { return }
         receive(trusted: true)
     }
@@ -342,10 +359,12 @@ struct FileReceipt: Decodable {
         guard !loadedDevices else { return }
         loadedDevices = true
         refreshDevices()
+        if offlineReview { return }
         refreshAddresses()
         networkRefresh = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                self?.refreshPresence()
                 if self?.automaticReceive == true { self?.refreshAddresses() }
             }
         }
@@ -382,6 +401,7 @@ struct FileReceipt: Decodable {
                     selectDevice(nil)
                 }
                 devices = list
+                if !offlineReview { refreshPresence() }
                 if let fileDeviceID, !list.contains(where: { $0.id == fileDeviceID }) { self.fileDeviceID = nil }
                 if let preferred = list.first(where: { $0.host == preferredHost }) {
                     selectDevice(preferred.id)
@@ -693,7 +713,8 @@ struct FileReceipt: Decodable {
     }
 
     func watch() {
-        guard let device = selectedDevice, !sessionPhase.active else { return }
+        guard !offlineReview else {return}
+        guard !offlineReview, let device = selectedDevice, !sessionPhase.active else { return }
         if let id = UUID(uuidString: videoMode), !videoProfiles.contains(where: { $0.id == id }) {
             videoMode = VideoRequest.automatic
         }
@@ -1025,6 +1046,7 @@ struct FileReceipt: Decodable {
     }
 
     func checkHost() {
+        guard !offlineReview else {return}
         guard let device = selectedDevice else { return }
         fetchHostStatus(device) { _ in }
     }
@@ -1040,6 +1062,7 @@ struct FileReceipt: Decodable {
                 fetched = status
                 guard self.hostRequest == request else { return }
                 self.hostStatus = status
+                if status.screen { self.online.insert(device.id) } else { self.online.remove(device.id) }
                 let displays = (status.details?.dxgi_outputs ?? []).compactMap { output -> SessionDisplay? in
                     guard let id = output.display_id else { return nil }
                     let type = output.virtual == true ? "Виртуальный" : "Физический"
@@ -1073,6 +1096,7 @@ struct FileReceipt: Decodable {
                                   alias: "", hint: "LAPTOP-DEMO", receive_files: false,
                                   send_kib: 0, receive_kib: 0)
         devices = paired ? [desktop, laptop] : []
+        if paired && phase != .offline { online = [desktop.id] }
         selectedDeviceID = devices.first?.id
         sessionPhase = phase
         videoNotice = [
@@ -1110,6 +1134,10 @@ struct SessionViewport: NSViewRepresentable {
 
 struct LinkView: View {
     @EnvironmentObject private var model: FilesModel
+    @AppStorage("llTheme") private var theme = 2
+    @AppStorage("llSystemAccent") private var system = false
+    @AppStorage("llCustomTint") private var custom = 0
+    @AppStorage("llDeveloper") private var developer = false
     @LinkState(initialValue: false) private var showPairing
     @FocusState private var addressFocused: Bool
     @Environment(\.openWindow) private var openWindow
@@ -1117,36 +1145,20 @@ struct LinkView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                if model.page != .home {
-                    Button(action: model.goBack) { Label("Назад", systemImage: "chevron.left") }
-                        .keyboardShortcut("[", modifiers: .command)
-                }
-                Text(model.page.title)
-                    .font(.system(size: model.page == .home ? 27 : 20, weight: .semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                if model.page == .home {
-                    Button { model.navigate(.files) } label: { Label("Файлы", systemImage: "tray") }
-                        .accessibilityLabel("Передача файлов")
-                    Button { model.navigate(.settings(.devices)) } label: {
-                        Label("Настройки", systemImage: "gearshape").labelStyle(.iconOnly)
-                    }
-                    .accessibilityLabel("Настройки").help("Настройки")
-                }
-            }
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            if model.page != .home { Divider() }
+            DeskTabs()
             switch model.page {
-            case .home: home
+            case .home: Connections { showPairing = true }
             case .files: FileTransfers()
             case .settings(let section):
                 LinkSettings(initialSection: section, fixture: fixture).id(section)
             }
         }
-        .frame(minWidth: !fixture && model.sessionPhase.active ? 520 : 370,
+        .frame(minWidth: !fixture && model.sessionPhase.active ? 520 : 575,
                minHeight: !fixture && model.sessionPhase.active ? 390 : 355)
-        .background(LinkPalette.canvas)
+        .background(DeskBackdrop())
+        .background(DeskWindow())
+        .font(.custom("PTSerif-Regular", size:15))
+        .preferredColorScheme(theme % 2 == 1 ? .dark : .light)
         .disabled(!fixture && model.sessionPhase.active)
         .accessibilityHidden(!fixture && model.sessionPhase.active)
         .overlay {
@@ -1158,7 +1170,10 @@ struct LinkView: View {
                     .opacity(model.sessionPhase.active ? 1 : 0)
             }
         }
-        .tint(LinkPalette.accent)
+        .overlay(alignment:.topTrailing) {
+            if developer && model.sessionPhase.active { LiveMeters().padding(16).allowsHitTesting(false) }
+        }
+        .tint(system && theme >= 2 ? Color(nsColor:.controlAccentColor) : (custom > 0 && theme >= 2 ? DeskStyle.color(custom-1) : DeskStyle.accent))
         .sheet(isPresented: $showPairing, content: pairing)
         .onAppear {
             if !fixture {
@@ -1167,69 +1182,12 @@ struct LinkView: View {
                 model.load()
             }
         }
+        .onChange(of: model.sessionPhase) { old, next in
+            if !fixture && old.active && !next.active && developer { developer = false }
+        }
         .onChange(of: model.remoteInput) { _, _ in model.savePreferences() }
         .onChange(of: model.relativeMouse) { _, _ in model.savePreferences() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in ReleaseMonitor.shared.stop(); model.stopAll() }
-    }
-
-    private var home: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                SettingsCard {
-                    Text("Доверенное устройство").font(.headline).accessibilityAddTraits(.isHeader)
-                    if let device = model.selectedDevice {
-                        Picker("Доверенное устройство", selection: Binding(
-                            get: { model.selectedDeviceID }, set: model.selectDevice
-                        )) {
-                            ForEach(model.devices) { item in
-                                Text(item.menuTitle).tag(Optional(item.id))
-                            }
-                        }
-                        .labelsHidden().accessibilityLabel("Доверенное устройство")
-                        .disabled(model.sessionPhase.active)
-                        LabeledContent(model.hostStatus != nil ? "В сети" : "Последний IP") {
-                            Text(device.address).monospaced()
-                            Button { model.locate(device) } label: { Image(systemName: "arrow.clockwise") }
-                                .accessibilityLabel("Найти устройство в локальной сети").buttonStyle(.plain)
-                        }
-                            .foregroundStyle(.secondary)
-                        Divider()
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(model.sessionPhase.title).font(.body.weight(.semibold))
-                            if !model.videoNotice.isEmpty { Text(model.videoNotice).foregroundStyle(.secondary) }
-                            if !model.inputNotice.isEmpty { Text(model.inputNotice).foregroundStyle(.secondary) }
-                        }.accessibilityElement(children: .combine)
-                        if model.sessionPhase.active {
-                            Button(model.sessionPhase == .live ? "Отключиться" : "Отменить", action: model.disconnect)
-                                .buttonStyle(.borderedProminent)
-                                .keyboardShortcut(.cancelAction)
-                        } else {
-                            HStack {
-                                Button("Подключиться", action: model.watch)
-                                    .buttonStyle(.borderedProminent)
-                                    .keyboardShortcut(.defaultAction)
-                                Button("Отправить файл") {
-                                    model.fileDeviceID = device.id
-                                    model.showTransfers()
-                                    if !model.sending { model.selectFiles() }
-                                }.disabled(device.send_files == false || model.sending)
-                            }
-                        }
-                    } else {
-                        Text("Добавь Windows, чтобы подключиться к рабочему столу.").foregroundStyle(.secondary)
-                        if !model.deviceNotice.isEmpty { Text(model.deviceNotice).foregroundStyle(.secondary) }
-                    }
-                }
-                if !model.searchNotice.isEmpty && model.hostStatus == nil {
-                    Text(model.searchNotice).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-                Button("Добавить устройство…") { showPairing = true }
-                    .disabled(model.sessionPhase.active)
-            }
-            .frame(maxWidth: 540, alignment: .leading)
-            .padding(20)
-            .frame(maxWidth: .infinity)
-        }
     }
 
     private func pairing() -> some View {
@@ -1371,11 +1329,21 @@ struct HostStatus: Decodable {
 }
 
 #if !LOCALLINK_FIXTURES
+final class LaunchDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldRestoreApplicationState(_ app: NSApplication) -> Bool { !DeskStyle.review }
+    func applicationShouldSaveApplicationState(_ app: NSApplication) -> Bool { !DeskStyle.review }
+}
 @main struct LocalLinkApp: App {
+    init() {
+        // Recording consent applies to one session, including its reconnects.
+        UserDefaults.standard.set(false, forKey:"llDeveloper")
+    }
     @StateObject private var model = FilesModel()
+    @NSApplicationDelegateAdaptor(LaunchDelegate.self) var launchDelegate
     var body: some Scene {
         Window("LocalLink", id: "main") { LinkView().environmentObject(model) }
-            .defaultSize(width: 620, height: 460)
+            .defaultSize(width: 750, height: 540)
+            .windowStyle(.hiddenTitleBar)
             .commands {
                 CommandGroup(after: .newItem) {
                     Button("Передача файлов", action: model.showTransfers).keyboardShortcut("t", modifiers: .command)

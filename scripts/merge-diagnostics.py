@@ -36,12 +36,16 @@ def local_wall(anchors, timestamp):
 def export(paths, session, output):
     groups = defaultdict(list)
     sessions = set()
+    if len(paths) > 96 or any(p.is_symlink() for p in paths):
+        raise ValueError("Invalid trace input")
+    total = 0
     for path in sorted(set(paths)):
         stream = path.name.rsplit("-", 1)[0] if path.suffix == ".gz" else path.name
         opener = gzip.open if path.suffix == ".gz" else open
         with opener(path, "rt", encoding="utf-8") as src:
             for i, line in enumerate(src):
-                if i >= 180000 or len(line) > 1024:
+                total += 1
+                if total > 500000 or i >= 180000 or len(line) > 1024:
                     raise ValueError("A trace exceeds its size limit")
                 raw = json.loads(line)
                 sid = raw.get("session")

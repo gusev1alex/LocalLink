@@ -7,6 +7,8 @@ mkdir -p "$app/Contents/"{MacOS,Helpers}
 export CGO_ENABLED=0
 env GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' -o "$output/LocalLink-Windows-x64.exe" ./cmd/locallink
 env GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags '-s -w' -o "$app/Contents/Helpers/locallink" ./cmd/locallink
+mkdir -p "$app/Contents/Resources"
+cp scripts/merge-diagnostics.py "$app/Contents/Resources/"
 cp platform/mac/Info.plist "$app/Contents/Info.plist"
 swift_flags=()
 if [[ -n "${LOCALLINK_SWIFT_CACHE:-}" ]]; then

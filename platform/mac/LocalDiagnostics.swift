@@ -6,7 +6,9 @@ final class LocalDiagnostics: @unchecked Sendable {
     static var enabled: Bool { UserDefaults.standard.bool(forKey: "llLocalDiagnostics") }
 
     static var traceSession: String? {
-        guard let id = ProcessInfo.processInfo.environment["LOCALLINK_TRACE_ID"], id.utf8.count == 32,
+        let defaults = UserDefaults.standard
+        let local = defaults.bool(forKey:"llDeveloper") ? defaults.string(forKey:"llTraceID") : nil
+        guard let id = ProcessInfo.processInfo.environment["LOCALLINK_TRACE_ID"] ?? local, id.utf8.count == 32,
               id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
         return id
     }

@@ -57,6 +57,7 @@ type traceEvent struct {
 }
 
 type Trace struct {
+	snapshot   atomic.Value
 	id, role   string
 	start      time.Time
 	queue      chan traceEvent
@@ -86,7 +87,7 @@ func (d *Device) trace(id, role string) *Trace {
 	if CheckLocalPath(dir) != nil || os.MkdirAll(dir, 0700) != nil {
 		return nil
 	}
-	if role == "host" {
+	if role == "host" && !tracePermitted(id) {
 		marker := filepath.Join(d.dir, "diagnostics-session")
 		if CheckLocalPath(marker) != nil {
 			return nil
@@ -153,6 +154,9 @@ func traceLink(r *http.Request) uint64 {
 	return value
 }
 func (t *Trace) setRequest(r *http.Request) {
+	if os.Getenv("LOCALLINK_TRACE_LOCAL_ONLY") == "1" {
+		return
+	}
 	r.Header.Set(traceHeader, t.id)
 	if t.link != 0 {
 		r.Header.Set(traceLinkHeader, strconv.FormatUint(t.link, 10))
@@ -210,12 +214,14 @@ func (t *Trace) Close() {
 func (t *Trace) write(prefix string, f *os.File) {
 	defer close(t.done)
 	defer t.stopped.Store(true)
+	var live liveCounters
 	segment, n := 0, 0
 	z := gzip.NewWriter(f)
 	defer func() { z.Close(); f.Close() }()
 	put := func(e traceEvent) bool {
 		if t.role == "host" {
 			e.Epoch = t.epoch
+			live.observe(t, e)
 		}
 		b, err := json.Marshal(e)
 		if err != nil {
@@ -294,6 +300,8 @@ func (w *traceReceiveWriter) Write(b []byte) (int, error) {
 // Scan only Annex B delimiter headers. No bytes from the stream are retained
 // on disk. Offsets and ordinals are local to a single HTTP video connection.
 type traceAUD struct {
+	filler           int
+	ended            bool
 	hevc             bool
 	offset, previous int64
 	zeroes           int
@@ -304,13 +312,31 @@ type traceAUD struct {
 
 func (a *traceAUD) feed(b []byte, t *Trace, label string) {
 	for _, v := range b {
+		if a.filler > 0 {
+			// H.264 and HEVC use distinct headers and six ff bytes followed by trailing bits.
+			if a.filler == 8 && v == 1 || a.filler >= 2 && a.filler <= 7 && v == 255 {
+				a.filler--
+			} else {
+				if a.filler == 1 && v == 128 && a.seq > 0 && !a.ended {
+					t.Record(label+"_end", a.seq, a.offset+1-a.previous, a.previous, 0)
+					a.ended = true
+				}
+				a.filler = 0
+			}
+		}
 		if a.header {
 			a.header = false
 			isAUD := (!a.hevc && v&31 == 9) || (a.hevc && (v>>1)&63 == 35)
+			if !a.hevc && v == 12 {
+				a.filler = 7
+			} else if a.hevc && v == 76 {
+				a.filler = 8
+			}
 			if isAUD {
-				if a.seq != 0 {
+				if a.seq != 0 && !a.ended {
 					t.Record(label+"_end", a.seq, a.prefix-a.previous, a.previous, 0)
 				}
+				a.ended = false
 				a.seq++
 				t.Record(label+"_start", a.seq, a.prefix, 0, 0)
 				a.previous = a.prefix

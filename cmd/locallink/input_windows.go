@@ -24,12 +24,16 @@ func key(vk uint16, up bool) winInput {
 	binary.LittleEndian.PutUint32(v.payload[4:8], flags)
 	return v
 }
+
+var sendInputProc = user32.NewProc("SendInput")
+var asyncKeyProc = user32.NewProc("GetAsyncKeyState")
+
 func inject(seq ...winInput) uint32 { return injectEvent(transfer.Input{}, seq...) }
 func injectEvent(event transfer.Input, seq ...winInput) uint32 {
 	if len(seq) == 0 || inputDesktopState() != "interactive" {
 		return 0
 	}
-	fn := user32.NewProc("SendInput")
+	fn := sendInputProc
 	event.TraceDriver("sendinput_begin", int64(len(seq)), 0)
 	n, _, _ := fn.Call(uintptr(len(seq)), uintptr(unsafe.Pointer(&seq[0])), unsafe.Sizeof(seq[0]))
 	event.TraceDriver("sendinput_end", int64(n), int64(len(seq)))
@@ -122,7 +126,7 @@ func deliverInput(e transfer.Input) error {
 			return skipTargetEvent(errInputFocus)
 		}
 	}
-	getKey := user32.NewProc("GetAsyncKeyState")
+	getKey := asyncKeyProc
 	for _, vk := range []uintptr{0x11, 0x12, 0x5b, 0x5c} {
 		state, _, _ := getKey.Call(vk)
 		if state&0x8000 != 0 {

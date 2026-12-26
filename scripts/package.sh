@@ -13,7 +13,7 @@ case "$1" in
 esac
 cd "$(dirname "$0")/.."
 root="$PWD"
-version=0.11.11
+version=0.11.12
 update="LocalLink-$version-x64.exe"
 [[ ! -e "$out/$update" && ! -L "$out/$update" ]] || fail "refusing to overwrite $out/$update"
 win="LocalLink-$version-Windows-x64"
@@ -31,7 +31,7 @@ for input in "$ffmpeg" "$audio" "$ffsrc" "$nvsrc" "${notes[@]}" docs/THIRD-PARTY
     [[ -f "$input" && -s "$input" ]] || fail "missing or empty $input"
 done
 grep -Fq "const Version = \"$version\"" internal/transfer/host.go || fail "Go release version mismatch"
-for marker in 'LL capture ' 'LL stages ' 'LL DXGI ' 'LL NVENC '; do
+for marker in 'LOCALLINK_AU_TAIL' 'LL capture ' 'LL stages ' 'LL DXGI ' 'LL NVENC '; do
     grep -aFq "$marker" "$ffmpeg" || fail "missing $marker marker in FFmpeg. Use the patched build."
 done
 

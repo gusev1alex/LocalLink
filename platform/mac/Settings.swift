@@ -49,13 +49,12 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 }
 
 enum LinkPalette {
-    static let canvas = adaptive(light: 0xf8f7f4, dark: 0x232220)
-    static let sidebar = adaptive(light: 0xefede8, dark: 0x292824)
-    static let card = adaptive(light: 0xfffefc, dark: 0x2d2b28)
-    static let line = adaptive(light: 0xe4e1da, dark: 0x48443e)
-    static let accent = adaptive(light: 0x4c473f, dark: 0xc7beb0)
-    static let selection = adaptive(light: 0xe1dcd3, dark: 0x413d36)
-
+    static let canvas = adaptive(light: 0xf6f6f5,dark:0x151515)
+    static let card = adaptive(light:0xffffff,dark:0x272727)
+    static let sidebar = adaptive(light:0xe5e5e3,dark:0x222222)
+    static let line = adaptive(light:0xe8e8e7,dark:0x333333)
+    static var accent: Color { DeskStyle.accent }
+    static let selection = adaptive(light:0xffffff,dark:0x343434)
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let hex = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
@@ -72,8 +71,8 @@ struct SettingsCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) { content }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinkPalette.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(LinkPalette.line) }
+            .background(.thinMaterial,in:RoundedRectangle(cornerRadius:18))
+            .background(LinkPalette.card.opacity(0.65),in:RoundedRectangle(cornerRadius:18))
     }
 }
 
@@ -87,59 +86,28 @@ struct LinkSettings: View {
     var fixture = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(SettingsSection.allCases) { item in
-                    Button {
-                        section = item
-                    } label: {
-                        Label(item.tabTitle, systemImage: item.icon)
-                            .lineLimit(1)
-                            .font(.body.weight(section == item ? .semibold : .regular))
-                            .padding(.horizontal, 10)
-                            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-                            .background(section == item ? LinkPalette.selection : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 7))
-                            .contentShape(Rectangle())
+        VStack(spacing:4) {
+            ScrollView(.horizontal,showsIndicators:false) {
+                HStack(spacing:6){
+                    ForEach(SettingsSection.allCases) { item in
+                        Button(item.tabTitle) { section = item }.buttonStyle(.plain)
+                            .padding(.horizontal,13).frame(height:32)
+                            .background(section == item ? LinkPalette.selection : Color.clear,in:Capsule())
+                            .accessibilityLabel(item.title)
+                            .accessibilityAddTraits(section == item ? [.isSelected] : [])
                     }
-                    .buttonStyle(.plain)
-                    .focused($sidebarFocus, equals: item)
-                    .accessibilityLabel(item.title)
-                    .accessibilityAddTraits(section == item ? [.isSelected] : [])
-                }
-                Spacer()
+                }.padding(.horizontal,20)
             }
-            .padding(12)
-            .frame(width: 164)
-            .background(LinkPalette.sidebar)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Разделы настроек")
-            .onMoveCommand { direction in
-                guard let sidebarFocus,
-                      let index = SettingsSection.allCases.firstIndex(of: sidebarFocus) else { return }
-                let offset: Int
-                switch direction {
-                case .up: offset = -1
-                case .down: offset = 1
-                default: return
-                }
-                let next = index + offset
-                guard SettingsSection.allCases.indices.contains(next) else { return }
-                let item = SettingsSection.allCases[next]
-                section = item
-                self.sidebarFocus = item
-            }
-            Divider()
             let current = section ?? .devices
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(current.title).font(.system(size: 27, weight: .semibold))
+                        Text(current.title).font(.custom("PTSerif-Bold",size:24))
                             .accessibilityAddTraits(.isHeader)
                         Text(current.subtitle).foregroundStyle(.secondary)
                     }
                     switch current {
-                    case .devices: devices
+                    case .devices: AppearanceSettings(); devices
                     case .files: files
                     case .audio: audio
                     case .video: VideoSettings()
@@ -149,7 +117,7 @@ struct LinkSettings: View {
                 }
                 .frame(maxWidth: 650, alignment: .leading)
                 .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
             .defaultScrollAnchor(.top)
             .id(current)
@@ -256,13 +224,14 @@ struct LinkSettings: View {
             Text("Источник Windows").font(.headline)
             Text("На Windows выбери устройство вывода в разделе «Звук рабочего стола». LocalLink передаёт системный звук с этого выхода.")
                 .foregroundStyle(.secondary)
-            Divider()
+            Spacer().frame(height:3)
             if !fixture { MicrophonePicker() } else { Text("Микрофон Mac и геймпад") }
         }
     }
 
     @ViewBuilder private var diagnostics: some View {
         ReleaseSettings(active: model.sessionPhase.active)
+        DeveloperSettings(active:model.sessionPhase.active)
         SettingsCard {
             Button("Проверить службу после загрузки", action: model.checkService).disabled(model.peer.isEmpty)
             if !model.serviceNotice.isEmpty { Text(model.serviceNotice).foregroundStyle(.secondary) }
@@ -279,7 +248,7 @@ struct LinkSettings: View {
             }
             if !model.hostNotice.isEmpty { Text(model.hostNotice).foregroundStyle(.secondary).textSelection(.enabled) }
             if let details = model.hostStatus?.details {
-                Divider()
+                Spacer().frame(height:3)
                 LabeledContent("Приём файлов Windows", value: listener(details.listeners?["files"]))
                 LabeledContent("Рабочий стол Windows", value: listener(details.listeners?["desktop"]))
                 LabeledContent("Сессия", value: session(details.session_state))
@@ -363,7 +332,7 @@ private struct DeviceDetails: View {
                 LabeledContent("Имя от устройства", value: device.hint)
                 Text("Это подсказка. Пара проверяется по сертификату.").font(.callout).foregroundStyle(.secondary)
             }
-            Divider()
+            Spacer().frame(height:3)
             HStack {
                 TextField("Отображаемое имя", text: $alias, prompt: Text("Не задано"))
                     .accessibilityLabel("Отображаемое имя устройства")
@@ -418,7 +387,7 @@ private struct FileRateSettings: View {
                     if let q = rate(quota) { model.updateDevice("device-quota", device: device, values: [String(q)]) }
                 }.disabled(rate(quota) == nil || model.editingDevice || rate(quota) == device.quota_mib)
             }.onAppear { quota = String(device.quota_mib ?? 0) }
-            Divider()
+            Spacer().frame(height:3)
             Text("Скорость обмена").font(.headline)
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 rateRow("С Mac на устройство", $send, stored: device.send_kib)

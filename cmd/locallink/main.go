@@ -34,6 +34,9 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if os.Getenv("LOCALLINK_AU_TAIL") == "1" {
+		ctx = transfer.WithAUTail(ctx)
+	}
 	ctx = transfer.WithExpectedPeer(ctx, os.Getenv("LOCALLINK_EXPECTED_PIN"))
 	if err := run(ctx, os.Args[1:], transfer.DeviceForUser, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "Ошибка:", err)

@@ -19,6 +19,7 @@ import (
 	"locallink/internal/transfer"
 )
 
+var fileTab uintptr
 var (
 	user32       = syscall.NewLazyDLL("user32.dll")
 	kernel32     = syscall.NewLazyDLL("kernel32.dll")
@@ -196,13 +197,13 @@ func (s *windowState) render(localIP string) {
 		return add(group, "STATIC", title, x, y, width, height, 0, 0)
 	}
 
-	s.back = button(nil, "‹ Назад", 20, 84, 121, 34, 150)
-	s.homeNav = button(nil, "&Главная", 20, 139, 121, 36, 114)
-	button(nil, "&Файлы", 20, 182, 121, 36, 113)
-	button(nil, "&Устройства", 20, 225, 121, 36, 138)
-	button(nil, "&Настройки", 20, 268, 121, 36, 151)
+	s.back = button(nil, "‹ Назад", 174, 22, 80, 35, 150)
+	s.homeNav = button(nil, "&Подключения", 258, 22, 145, 36, 114)
+	fileTab = button(nil, "&Файлы", 407, 22, 105, 36, 113)
+	button(nil, "+ Устройство", 518, 22, 139, 36, 138)
+	button(nil, "&Настройки", 668, 22, 41, 37, 151)
 
-	label(&s.devicePickerUI, "&Доверенное устройство", 185, 87, 181, 21)
+	label(&s.devicePickerUI, "&Устройство", 185, 87, 181, 21)
 	s.devicesCombo = add(&s.devicePickerUI, "COMBOBOX", "", 185, 110, 512, 214, 0x210003, 119)
 	s.deviceAddress = label(&s.devicePickerUI, "", 185, 143, 512, 23)
 
@@ -226,7 +227,7 @@ func (s *windowState) render(localIP string) {
 	s.receiveBtn = button(f, "Открыть приём", 188, 254, 174, 34, 101)
 	s.fileState = label(f, "", 376, 258, 318, 42)
 	label(f, "Отправка с Windows", 188, 323, 500, 22)
-	s.queue = label(f, "Перетащи файлы или папки в окно", 188, 351, 507, 23)
+	s.queue = label(f, "Положите сюда файл", 188, 351, 507, 23)
 	s.fileChoose = button(f, "Добавить файл…", 188, 401, 139, 34, 103)
 	button(f, "Добавить папку…", 337, 401, 151, 34, 107)
 	button(f, "Очистить", 499, 401, 92, 34, 108)
@@ -257,6 +258,9 @@ func (s *windowState) render(localIP string) {
 	label(g, "Выход для системного звука", 449, 160, 247, 37)
 	label(g, "Кодировщик и выход захвата", 188, 272, 247, 37)
 	label(g, "Слушатели, дисплеи и журнал", 449, 272, 247, 37)
+	themeButton = button(g, "Тема · "+schemeTitles[scheme], 188, 309, 244, 29, 196)
+	tintButton = button(g, "Свой цвет…", 443, 309, 125, 29, 197)
+	button(g, "Системный", 575, 309, 120, 29, 198)
 	s.startupLabel = label(g, "", 188, 359, 505, 25)
 	s.startupButton = button(g, "Включить автозапуск", 188, 396, 221, 36, 148)
 	button(g, "Убрать автозапуск", 420, 396, 178, 36, 149)
@@ -334,8 +338,13 @@ func (s *windowState) render(localIP string) {
 
 	x := &s.diagnosticsUI
 	button(x, "Обновить диагностику", 188, 103, 217, 36, 116)
-	label(x, "Журнал хоста", 188, 160, 505, 23)
-	s.status = add(x, "EDIT", "", 188, 185, 509, 302, tab|0xA01844, 0)
+	button(x, "Журналы → Файлы", 422, 103, 263, 36, 200)
+	label(x, "Режим разработчика · ID сеанса с Mac", 188, 150, 505, 21)
+	traceCode = add(x, "EDIT", "", 188, 178, 327, 30, edit, 0)
+	sendMessage.Call(traceCode, 0xC5, 32, 0)
+	traceButton = button(x, "Разрешить запись", 522, 175, 174, 35, 199)
+	label(x, "Только метки времени и счётчики. Подробности и графики на Mac.", 188, 218, 507, 40)
+	s.status = add(x, "EDIT", "", 188, 262, 509, 225, tab|0xA01844, 0)
 	s.notice = label(nil, "", 173, 523, 539, 35)
 	shell32.NewProc("DragAcceptFiles").Call(w.hwnd, 1)
 	s.showPage(pageHost, false)
@@ -640,7 +649,7 @@ func updateQueue() {
 	}
 	label := strings.Join(names, ", ")
 	if len(names) == 0 {
-		label = "Перетащи файлы или папки в это окно"
+		label = "Положите сюда файл"
 	}
 	set(w.queue, label)
 }
@@ -1165,6 +1174,21 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 		}
 	case wmCommand:
 		switch wp & 0xffff {
+		case 196:
+			scheme = (scheme + 1) % 6
+			saveAppearance()
+		case 197:
+			chooseTint()
+		case 198:
+			tint = 0
+			if scheme < 2 {
+				scheme += 2
+			}
+			saveAppearance()
+		case 199:
+			toggleDeveloper()
+		case 200:
+			queueTraces()
 		case 193:
 			if releaseBusy {
 				stopReleaseCheck()
@@ -1973,6 +1997,9 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 			return 0
 		}
 	case wmTimer:
+		if traceButton != 0 && !transfer.TraceArmed() {
+			setChanged(traceButton, "Разрешить запись")
+		}
 		if w.hostProfile != nil && !w.hostPaused && !w.hostRetryPending && time.Since(w.lastNetworkCheck) > 5*time.Second {
 			w.lastNetworkCheck = time.Now()
 			if ip := hostBind(w.hostProfile); ip != "" && ip != get(w.ip) {

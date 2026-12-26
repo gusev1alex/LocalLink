@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const Version = "0.11.11"
+const Version = "0.11.12"
 
 type HostListeners struct {
 	Files   bool `json:"files"`

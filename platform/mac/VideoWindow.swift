@@ -20,8 +20,16 @@ private func readWatchReport(_ pipe: FileHandle, metrics: LocalDiagnostics,
         if text.hasPrefix("pipeline=") {
             if !reported { pipeline(String(text.dropFirst(9).prefix(128))) }
             reported = true
+        } else if text.hasPrefix("host-stats=") {
+            #if !LOCALLINK_VIDEO_PROBE
+            DevSampleStore.shared.host(String(text.dropFirst(11)))
+            #endif
         } else if text.hasPrefix("rtt-us=") {
-            if let us = Int(text.dropFirst(7)) { metrics.networkSample(microseconds: us) }
+            if let us = Int(text.dropFirst(7)) { metrics.networkSample(microseconds: us)
+                #if !LOCALLINK_VIDEO_PROBE
+                if let id=LocalDiagnostics.traceSession {DevSampleStore.shared.push(id,"rtt",0,MacLatencyTrace.now(),Int64(us),0,0)}
+                #endif
+            }
         } else if detail.count < 4096 {
             detail.append(line.prefix(4096 - detail.count))
             detail.append(10)
@@ -84,7 +92,10 @@ struct DisplaySample: @unchecked Sendable {
     var accessUnit: UInt64 = 0
 }
 
+private let earlyAVC = Data([12,255,255,255,255,255,255,128])
+private let earlyHEVC = Data([76,1,255,255,255,255,255,255,128])
 final class H264Samples {
+    var earlyTail = false
     private let fps: Int32
     init(fps: Int32 = 60) { self.fps = fps }
     private let input = AnnexBReader()
@@ -102,7 +113,9 @@ final class H264Samples {
         try input.push(bytes) { nal in
             guard let first = nal.first else { return }
             let type = first & 31
-            if type == 9 {  // NVENC adds access-unit delimiters.
+            if earlyTail && type == 12 && nal == earlyAVC {
+                if let s = try flush() { try output(s) }
+            } else if type == 9 {  // NVENC adds access-unit delimiters.
                 if let s = try flush() { try output(s) }
                 accessUnit += 1
             } else if type == 7 {
@@ -193,6 +206,7 @@ func uncompressedFrame(_ image: CVImageBuffer, timingFrom source: CMSampleBuffer
 }
 
 final class HEVCLiveSamples {
+    var earlyTail = false
     private let fps: Int32
     init(fps: Int32 = 165) { self.fps = fps }
     private let input = AnnexBReader()
@@ -207,7 +221,9 @@ final class HEVCLiveSamples {
         try input.push(data) { bytes in
             guard bytes.count >= 2 else {throw DecodeStreamError.malformed}
             let nal=HEVCNAL(bytes:bytes)
-            if nal.type==35 {
+            if nal.type == 38 {
+                if earlyTail && bytes == earlyHEVC, let sample = try flush() { try output(sample) }
+            } else if nal.type==35 {
                 if let sample=try flush(){try output(sample)}
                 accessUnit += 1
             } else if (32...34).contains(nal.type) {
@@ -315,10 +331,16 @@ final class InputPipe: @unchecked Sendable {
         if start { queue.async { [self] in drain() } }
     }
 
+    private func pendingAbsoluteMove() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return pending.startsWithAbsoluteMove
+    }
     private func drain() {
+        let encoder = JSONEncoder()
         while true {
             lock.lock()
             let next = pending.take()
+            let depth = pending.depth
             lock.unlock()
             switch next {
             case .idle: return
@@ -329,6 +351,7 @@ final class InputPipe: @unchecked Sendable {
                 return
             case .event(let queued):
                 let event = queued.event
+                if event.kind == "move", ProcessInfo.processInfo.systemUptime - queued.queuedAt > 0.05, pendingAbsoluteMove() { continue }
                 if event.kind != "release", ProcessInfo.processInfo.systemUptime - queued.queuedAt > 0.35 {
                     trace?.record("input_app_stale", 0, event.traceKind)
                     if ["move", "move-relative", "ping"].contains(event.kind) { continue }
@@ -339,10 +362,11 @@ final class InputPipe: @unchecked Sendable {
                     continue
                 }
                 do {
-                    var data = try JSONEncoder().encode(event)
+                    var data = try encoder.encode(event)
                     data.append(10)
                     let began = ProcessInfo.processInfo.systemUptime
                     sent += 1
+                    trace?.record("input_queue_size",sent,Int64(depth))
                     trace?.record("input_app_pipe_send", sent, event.traceKind, Int64((began - queued.queuedAt) * 1e9), queued.sourceAge)
                     try pipe.write(contentsOf: data)
                     // Bound the helper to one in-flight request. Release can
@@ -679,8 +703,8 @@ final class VideoSurface: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         surface.addSubview(self)
         NSLayoutConstraint.activate([
-            centerXAnchor.constraint(equalTo: surface.centerXAnchor),
-            centerYAnchor.constraint(equalTo: surface.centerYAnchor),
+            leadingAnchor.constraint(equalTo: surface.leadingAnchor,constant:12),
+            topAnchor.constraint(equalTo: surface.topAnchor,constant:12),
             leadingAnchor.constraint(greaterThanOrEqualTo: surface.leadingAnchor, constant: 8),
             trailingAnchor.constraint(lessThanOrEqualTo: surface.trailingAnchor, constant: -8),
             topAnchor.constraint(greaterThanOrEqualTo: surface.topAnchor, constant: 8),
@@ -999,6 +1023,7 @@ struct SessionDisplay: Equatable {
         surface.menuOpen = true
         surface.unlockPointer()
         let overlay = StreamMenu()
+        overlay.alphaValue = CGFloat(min(1,max(0.55,UserDefaults.standard.object(forKey:"llPanelOpacity") as? Double ?? 0.88)))
         overlay.capture.target = self; overlay.capture.action = #selector(menuCapture)
         overlay.closeMenu.target = self; overlay.closeMenu.action = #selector(menuBack)
         overlay.files.target = self; overlay.files.action = #selector(menuFiles)
@@ -1141,6 +1166,7 @@ struct SessionDisplay: Equatable {
         task.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/locallink")
         task.arguments = ["watch", host, argument]
         task.environment = ProcessInfo.processInfo.environment.merging(["LOCALLINK_EXPECTED_PIN": pin, "LOCALLINK_VIDEO_REPORT": "1"]) { _, expected in expected }
+        task.environment?["LOCALLINK_AU_TAIL"] = "1"
         let trace = MacLatencyTrace("app-video")
         if let trace { task.environment?.merge(trace.environment) { _, value in value } }
         trace?.record("video_app_launch", 0, outage.map { Int64($0 * 1e9) } ?? 0)
@@ -1277,6 +1303,8 @@ struct SessionDisplay: Equatable {
             defer { trace?.close() }
             var recovery = VideoQueueRecovery()
             var pipeOffset: Int64 = 0
+            h264.earlyTail = true
+            hevc.earlyTail = true
             var decoder: HardwareDecoder?
             var autoDecode = false
             var dimensions: CMVideoDimensions?
@@ -1309,7 +1337,7 @@ struct SessionDisplay: Equatable {
                     }
                 }
                 let renderer = renderer.value
-                let action = recovery.accept(key: unit.key, ready: renderer.isReadyForMoreMediaData,
+                let action = recovery.accept(key: decoder != nil || unit.key, ready: renderer.isReadyForMoreMediaData,
                                              failed: renderer.requiresFlushToResumeDecoding || renderer.status == .failed)
                 metrics.frame(action, at: ProcessInfo.processInfo.systemUptime)
                 guard action != .drop else { trace?.record("video_render_drop", seq); return }

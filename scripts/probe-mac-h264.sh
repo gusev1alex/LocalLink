@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
-swiftc -module-cache-path "${LOCALLINK_SWIFT_CACHE:-$tmp/modules}" -parse-as-library -O -target arm64-apple-macosx14.0 -D LOCALLINK_VIDEO_PROBE platform/mac/LiveSession.swift platform/mac/LocalDiagnostics.swift platform/mac/LatencyTrace.swift platform/mac/VideoWindow.swift platform/mac/media/HEVC.swift \
+swiftc -module-cache-path "${LOCALLINK_SWIFT_CACHE:-$tmp/modules}" -parse-as-library -O -target arm64-apple-macosx14.0 -D LOCALLINK_VIDEO_PROBE platform/mac/LiveSession.swift platform/mac/LocalDiagnostics.swift platform/mac/LatencyTrace.swift platform/mac/VideoWindow.swift platform/mac/VideoOptions.swift platform/mac/media/HEVC.swift \
  platform/mac/media/HardwareDecoder.swift platform/mac/media/H264PreviewProbe.swift -o "$tmp/probe"
 ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=1920x1080:rate=60:duration=2' \
    -pix_fmt yuv420p -c:v libx264 -preset ultrafast -tune zerolatency -x264-params 'aud=1:bframes=0' \

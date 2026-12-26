@@ -8,7 +8,8 @@ final class StereoPCMQueue: @unchecked Sendable {
     private var readAt=0
     private var used=0
     private var primed=false
-    private let lead:Int
+    private var lead:Int
+    private let maxLead:Int
     private let tracked: Bool
     private var ingress: Int64 = 0
     private var head: Int64 = 0
@@ -19,8 +20,9 @@ final class StereoPCMQueue: @unchecked Sendable {
     private var lastInput: Int64 = 0
     private var lastStats: Int64 = 0
     init(rate:Int, tracked:Bool = false){
-        data=Array(repeating:0,count:max(64,rate/8)*2)
-        lead=max(32,rate/25)*2
+        data=Array(repeating:0,count:max(64,rate/16)*2)
+        lead=max(32,rate/50)*2
+        maxLead=max(32,rate/25)*2
         self.tracked=tracked
     }
     @discardableResult func append(_ bytes:Data)->Bool{
@@ -59,6 +61,7 @@ final class StereoPCMQueue: @unchecked Sendable {
                 right[i]=data[readAt];readAt=(readAt+1)%data.count
                 used-=2
             } else {
+                if primed { lead = min(maxLead, lead + count * 2) }
                 primed=false;left[i]=0;right[i]=0
             }
         }

@@ -39,7 +39,10 @@ final class MacLatencyTrace: @unchecked Sendable {
         self.role = role
     }
 
-    var environment: [String: String] { ["LOCALLINK_TRACE_LINK": String(link)] }
+    var environment: [String: String] {
+        let local = ProcessInfo.processInfo.environment["LOCALLINK_TRACE_ID"] == nil && !UserDefaults.standard.bool(forKey:"llDevBoth")
+        return ["LOCALLINK_TRACE_LINK":String(link),"LOCALLINK_TRACE_ID":id,"LOCALLINK_TRACE_LOCAL_ONLY":local ? "1":"0"]
+    }
     static func now() -> Int64 { Int64(ProcessInfo.processInfo.systemUptime * 1_000_000_000) }
 
     func record(_ event: String, _ seq: UInt64 = 0, _ a: Int64 = 0, _ b: Int64 = 0, _ c: Int64 = 0) {
@@ -58,6 +61,9 @@ final class MacLatencyTrace: @unchecked Sendable {
                 write(Row(session: id, role: role, event: "local_clock_anchor", mono_ns: anchor,
                           link: link, seq: 0, a: wall, b: (after - before + 1) / 2, c: 0))
             }
+            #if !LOCALLINK_VIDEO_PROBE && !LL_QUEUE_TEST
+            DevSampleStore.shared.push(id, event, seq, row.mono_ns, a,b,c)
+            #endif
             write(row)
         }
     }

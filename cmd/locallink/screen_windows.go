@@ -237,7 +237,7 @@ func (g *captureAdapterGuard) Write(p []byte) (int, error) {
 func captureCommand(ctx context.Context, log transfer.Message, exe string, dst *captureStartupWriter, input, scale, encoder, format, profile, bitrate, buffer, gop string, color []string) error {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i", input,
 		"-an", "-vf", scale, "-c:v", encoder, "-profile:v", profile, "-preset", "p1", "-tune", "ull", "-rc", "cbr",
-		"-b:v", bitrate, "-maxrate", bitrate, "-bufsize", buffer, "-g", gop, "-bf", "0", "-delay", "0", "-zerolatency", "1", "-aud", "1"}
+		"-b:v", bitrate, "-maxrate", bitrate, "-bufsize", buffer, "-g", gop, "-bf", "0", "-delay", "0", "-rc-lookahead", "0", "-zerolatency", "1", "-aud", "1"}
 	args = append(args, color...)
 	// DDA already paces and repeats the last texture on idle desktops.
 	// Avoid a second CFR conversion which fills late slots in bursts.
@@ -254,6 +254,12 @@ func runCaptureCommand(ctx context.Context, exe string, dst *captureStartupWrite
 	metrics := captureMetrics{tail: &tail, trace: transfer.TraceFrom(ctx)}
 	cmd.Stderr = &captureAdapterGuard{metrics: &metrics, stream: dst}
 	cmd.Env = append(os.Environ(), "LOCALLINK_VIDEO_TIMINGS=1")
+	if metrics.trace != nil || dst.needNative {
+		cmd.Env = append(cmd.Env, "LOCALLINK_STAGE_TRACE=1")
+	}
+	if transfer.HasAUTail(ctx) && name == "DXGI/NVENC" {
+		cmd.Env = append(cmd.Env, "LOCALLINK_AU_TAIL=1")
+	}
 	start := time.Now()
 	e := cmd.Start()
 	if e == nil {

@@ -183,8 +183,11 @@ int renderMicrophone(IAudioClient* client, WORD channels) {
             UINT32 padding = 0;
             if (FAILED(hr = client->GetCurrentPadding(&padding))) return fail("mic-padding", hr);
             if (GetTickCount64() > deadline) return fail("mic-device-timeout", E_FAIL);
-            if (padding >= capacity) { Sleep(1); continue; }
-            const UINT32 frames = std::min<UINT32>(static_cast<UINT32>(count) - offset, capacity - padding);
+            // Limit queued voice to two 10 ms periods, while retaining the
+            // endpoint's negotiated capacity and its shared-mode fallback.
+            const UINT32 target = std::min<UINT32>(capacity, 960);
+            if (padding >= target) { Sleep(1); continue; }
+            const UINT32 frames = std::min<UINT32>(static_cast<UINT32>(count) - offset, target - padding);
             BYTE* bytes = nullptr;
             if (FAILED(hr = sink->GetBuffer(frames, &bytes))) return fail("mic-get-buffer", hr);
             auto* samples = reinterpret_cast<int16_t*>(bytes);

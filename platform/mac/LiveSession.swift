@@ -167,6 +167,8 @@ struct InputBacklog<Event> {
     enum Next { case event(Event), idle, close }
 
     private var pending: [(event: Event, kind: String)] = []
+    var depth: Int {pending.count}
+    var startsWithAbsoluteMove: Bool { pending.first?.kind == "move" }
     private var running = false
     private(set) var closed = false
 

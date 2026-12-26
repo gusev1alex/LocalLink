@@ -8,7 +8,7 @@ import (
 
 const (
 	hostWindowStyle = 0x02CF0000 // overlapped, resizable, clip native children
-	clientWidth     = 732
+	clientWidth     = 582
 	clientHeight    = 565
 )
 
@@ -76,13 +76,14 @@ func setMinClient(hwnd, ptr uintptr) {
 }
 
 func gdiFont(size, weight int) uintptr {
-	face, _ := syscall.UTF16PtrFromString("Segoe UI")
+	face, _ := syscall.UTF16PtrFromString("PT Serif")
 	font, _, _ := gdi32.NewProc("CreateFontW").Call(uintptr(-size), 0, 0, 0, uintptr(weight), 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(face)))
 	runtime.KeepAlive(face)
 	return font
 }
 
 func (s *windowState) installTheme() {
+	readAppearance()
 	s.theme.dpi = windowDPI(s.hwnd)
 	s.font = gdiFont(s.dp(15), 400)
 	s.theme.title = gdiFont(s.dp(27), 600)
@@ -100,6 +101,7 @@ func (s *windowState) updatePalette() {
 	t.brushes = make(map[uintptr]uintptr)
 	t.canvas, t.card, t.rail, t.border = color(0xf8f7f4), color(0xfffefc), color(0xefece6), color(0xdfdad0)
 	t.ink, t.muted, t.accent, t.onAccent = color(0x292620), color(0x555047), color(0x4c473f), color(0xffffff)
+	deskPalette(t)
 	var contrast struct {
 		size, flags uint32
 		scheme      uintptr
@@ -130,7 +132,7 @@ func (s *windowState) emphasize(h uintptr) {
 func (s *windowState) layout() {
 	var client winRect
 	user32.NewProc("GetClientRect").Call(s.hwnd, uintptr(unsafe.Pointer(&client)))
-	s.theme.origin = max(0, (int(client.right)-s.dp(clientWidth))/2)
+	s.theme.origin = max(0, (int(client.right)-s.dp(clientWidth))/2) - s.dp(152)
 	for _, control := range s.theme.controls {
 		user32.NewProc("MoveWindow").Call(control.handle, uintptr(s.theme.origin+s.dp(control.x)), uintptr(s.dp(control.y)), uintptr(s.dp(control.width)), uintptr(s.dp(control.height)), 1)
 	}
@@ -188,14 +190,17 @@ func (s *windowState) drawShell(hwnd, dc uintptr) {
 	rect := func(l, top, r, b int) winRect {
 		return winRect{int32(t.origin + s.dp(l)), int32(s.dp(top)), int32(t.origin + s.dp(r)), int32(s.dp(b))}
 	}
-	fill(dc, winRect{0, 0, rect(0, 0, 161, 0).right, client.bottom}, t.brush(t.rail))
-	drawText(dc, t.strong, t.ink, rect(20, 25, 148, 59), "LocalLink", 0x824)
-	titles := [...]string{"Главная", "Передача файлов", "Устройства", "Доступ", "Звук Windows", "Видео и дисплей", "Диагностика", "Настройки", "Файлы и лимиты"}
-	drawText(dc, t.title, t.ink, rect(174, 24, 711, 62), titles[s.page], 0x824)
+	// Subtle deterministic grain, stable across repaints.
+	dot := gdi32.NewProc("SetPixelV")
+	seed := uint32(7181)
+	ink := mixColor(t.canvas, t.ink, 3)
+	for i := 0; i < 680; i++ {
+		seed = 1664525*seed + 1013904223
+		dot.Call(dc, uintptr(seed>>16)%uintptr(max(1, client.right)), uintptr(seed&65535)%uintptr(max(1, client.bottom)), ink)
+	}
 	card := func(l, top, r, b int) {
 		bounds := rect(l, top, r, b)
-		fill(dc, bounds, t.brush(t.card))
-		user32.NewProc("FrameRect").Call(dc, uintptr(unsafe.Pointer(&bounds)), t.brush(t.border))
+		rounded(dc, bounds, t.brush(t.card), s.dp(29))
 	}
 	switch s.page {
 	case pageHost:
@@ -222,7 +227,7 @@ func (s *windowState) drawShell(hwnd, dc uintptr) {
 	default:
 		card(173, 84, 712, 501)
 	}
-	fill(dc, rect(173, 511, 712, 512), t.brush(t.border))
+
 }
 
 func (s *windowState) paintLabel(dc, control uintptr) uintptr {
@@ -257,8 +262,42 @@ func (s *windowState) paintButton(ptr uintptr) uintptr {
 	if item.state&1 != 0 {
 		bg, fg = t.rail, t.ink
 	}
-	fill(item.dc, item.rect, t.brush(bg))
-	user32.NewProc("FrameRect").Call(item.dc, uintptr(unsafe.Pointer(&item.rect)), t.brush(t.border))
+	nav := item.rect.bottom-item.rect.top > 0 && (item.controlID == 114 || item.controlID == 138 || item.controlID == 151 || item.controlID == 150 || item.item == fileTab)
+	if item.controlID == 113 && item.item != fileTab {
+		activeNav = false
+		bg = t.rail
+		fg = t.ink
+	}
+	background := t.card
+	if nav {
+		background = t.canvas
+	}
+	fill(item.dc, item.rect, t.brush(background))
+	if nav && !activeNav {
+		bg = t.canvas
+	} else if !nav && !primary && item.state&1 == 0 {
+		bg = t.rail
+	}
+	if activeNav {
+		shadow := item.rect
+		shadow.top += 3
+		shadow.left += 3
+		rounded(item.dc, shadow, t.brush(t.border), s.dp(26))
+		bg = t.card
+		fg = t.ink
+	}
+	if scheme >= 4 && primary && item.state&4 == 0 {
+		bg = color(0x486657)
+		fg = 0xffffff
+	}
+	inner := item.rect
+	inner.right -= 2
+	inner.bottom -= 2
+	rounded(item.dc, inner, t.brush(bg), s.dp(24))
+	if item.controlID == 151 {
+		gear(item.dc, inner, fg)
+		return 1
+	}
 	flags := uintptr(0x8025) // center, vcenter, single line, end ellipsis
 	if item.state&0x100 != 0 {
 		flags |= 0x100000

@@ -104,7 +104,7 @@
  frame_done:
 +    /* LocalLink: host-side acquisition through submission of the copy, in us.
 +     * A static desktop repeat is not a new acquisition. */
-+    if (getenv("LOCALLINK_VIDEO_TIMINGS"))
++    if (getenv("LOCALLINK_STAGE_TRACE"))
 +        fprintf(stderr, "LL capture %lld %d\n",
 +                acquired_at ? (long long)(av_gettime_relative() - acquired_at) : -1LL,
 +                (int)dda->raw_format);
@@ -144,7 +144,7 @@
  
 +    /* LocalLink: emit all matched frame timings, including small stages
 +     * normally omitted by debug_ts. Missing timestamps remain unknown. */
-+    if (getenv("LOCALLINK_VIDEO_TIMINGS") && pkt->opaque_ref) {
++    if (getenv("LOCALLINK_STAGE_TRACE") && pkt->opaque_ref) {
 +        const FrameData *fd = (FrameData*)pkt->opaque_ref->data;
 +        int64_t fp = fd->wallclock[LATENCY_PROBE_FILTER_PRE];
 +        int64_t fq = fd->wallclock[LATENCY_PROBE_FILTER_POST];
@@ -156,4 +156,24 @@
 +    }
      if (debug_ts)
          mux_log_debug_ts(ost, pkt);
+ 
+--- a/libavformat/rawenc.c
++++ b/libavformat/rawenc.c
+@@ -31,6 +31,17 @@
+ int ff_raw_write_packet(AVFormatContext *s, AVPacket *pkt)
+ {
+     avio_write(s->pb, pkt->data, pkt->size);
++    /* LocalLink: negotiated Annex B filler NALs. The second prefix
++     * completes the first immediately, including across pipe splits. */
++    if (getenv("LOCALLINK_AU_TAIL") && pkt->size > 0) {
++        const enum AVCodecID id = s->streams[pkt->stream_index]->codecpar->codec_id;
++        static const uint8_t avc[] = {0,0,0,1,12,255,255,255,255,255,255,128,0,0,0,1,12,128};
++        static const uint8_t hevc[] = {0,0,0,1,76,1,255,255,255,255,255,255,128,0,0,0,1,76,1,128};
++        if (id == AV_CODEC_ID_H264)
++            avio_write(s->pb, avc, sizeof(avc));
++        else if (id == AV_CODEC_ID_HEVC)
++            avio_write(s->pb, hevc, sizeof(hevc));
++    }
+     return 0;
+ }
  

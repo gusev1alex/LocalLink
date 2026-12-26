@@ -21,15 +21,19 @@ if [ ! -f "$deps/ffmpeg-8.0.1/configure" ]; then tar -C "$deps" -xf "$deps/ffmpe
 if [ ! -f "$deps/nv-codec-headers-n13.0.19.0/Makefile" ]; then tar -C "$deps" -xf "$deps/nv-codec-headers-13.0.19.0.tar.gz"; fi
 make -C "$deps/nv-codec-headers-n13.0.19.0" PREFIX="$deps/install" install
 cd "$deps/ffmpeg-8.0.1"
-if ! grep -q 'LOCALLINK_VIDEO_TIMINGS' fftools/ffmpeg_mux.c; then
+if ! grep -q 'LOCALLINK_STAGE_TRACE' fftools/ffmpeg_mux.c; then
     patch -p1 < "$ROOT/scripts/ffmpeg-locallink-timings.patch"
+fi
+if ! grep -q 'LOCALLINK_AU_TAIL' libavformat/rawenc.c; then
+    echo "Build 0.11.12 from a clean FFmpeg archive for the AU tail patch" >&2
+    exit 1
 fi
 if ! grep -q 'dda->pace_timer' libavfilter/vsrc_ddagrab.c; then
     echo "FFmpeg has an older LocalLink patch. Re-extract the original 8.0.1 archive in a clean build directory." >&2
     exit 1
 fi
 for component in fftools/ffmpeg_mux.c libavfilter/vsrc_ddagrab.c libavcodec/nvenc.c; do
-    grep -q 'LOCALLINK_VIDEO_TIMINGS' "$component" || { echo "Incomplete LocalLink timing patch" >&2; exit 1; }
+    grep -Eq 'LOCALLINK_(VIDEO_TIMINGS|STAGE_TRACE)' "$component" || { echo "Incomplete LocalLink timing patch" >&2; exit 1; }
 done
 export PKG_CONFIG_PATH="$deps/install/lib/pkgconfig"
 shim="$deps/bin"

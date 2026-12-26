@@ -18,7 +18,7 @@ cat > "$base/Info.plist" <<'XML'
 XML
 swiftc -module-cache-path "${LOCALLINK_SWIFT_CACHE:-$PWD/.cache/presentation-modules}" -D LOCALLINK_VIDEO_PROBE \
   -target arm64-apple-macosx14.0 -parse-as-library -O \
-  platform/mac/{LiveSession,LocalDiagnostics,LatencyTrace,VideoWindow}.swift platform/mac/media/{HEVC,HardwareDecoder}.swift \
+  platform/mac/{LiveSession,LocalDiagnostics,LatencyTrace,VideoWindow,VideoOptions}.swift platform/mac/media/{HEVC,HardwareDecoder}.swift \
   scripts/fixtures/VideoPresentationProbe.swift -o "$base/MacOS/Presentation"
 cp "$base/MacOS/Presentation" "$base/Helpers/locallink"
 ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=30:duration=0.5 \

@@ -143,6 +143,13 @@ func (s *ScreenShare) Stop() {
 	}
 }
 
+type tailMarkerKey struct{}
+
+func WithAUTail(ctx context.Context) context.Context {
+	return context.WithValue(ctx, tailMarkerKey{}, true)
+}
+func HasAUTail(ctx context.Context) bool { return ctx.Value(tailMarkerKey{}) == true }
+
 type streamWriter struct {
 	trace      *Trace
 	traceSeq   uint64
@@ -172,7 +179,12 @@ func (w *streamWriter) Write(b []byte) (int, error) {
 	if len(b) == 0 {
 		return 0, nil
 	}
-	_ = w.ctrl.SetWriteDeadline(time.Now().Add(4 * time.Second))
+	// Fail a stalled media socket rather than building up seconds of stale frames.
+	deadline := 1200 * time.Millisecond
+	if !w.first {
+		deadline = 4 * time.Second
+	}
+	_ = w.ctrl.SetWriteDeadline(time.Now().Add(deadline))
 	if err := w.ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -228,6 +240,9 @@ func (s *ScreenShare) serve(ep string, w http.ResponseWriter, r *http.Request, c
 		if t := s.trace; live && t != nil && r.Header.Get(traceHeader) == t.id {
 			w.Header().Set("X-LocalLink-Trace-Time", strconv.FormatInt(t.elapsed(), 10))
 			w.Header().Set(traceEpochHeader, t.epoch)
+			if value, ok := t.snapshot.Load().(string); ok {
+				w.Header().Set("X-LocalLink-Stats", value)
+			}
 		}
 		s.mu.Unlock()
 		if !live {
@@ -330,6 +345,9 @@ func (s *ScreenShare) serve(ep string, w http.ResponseWriter, r *http.Request, c
 	if trace != nil {
 		dst.aud = &traceAUD{hevc: media == VideoMain10.mediaType()}
 	}
+	if r.Header.Get("X-LocalLink-AU-Tail") == "filler-v1" {
+		ctx = WithAUTail(ctx)
+	}
 	err := capture(ctx, dst)
 	trace.Record("video_host_end", 0, int64(boolInt(err == nil)), 0, 0)
 	reported := dst.end(r.Context(), err)
@@ -425,6 +443,9 @@ func (d *Device) watchOn(ctx context.Context, host string, mode VideoMode, dst i
 	req, e := http.NewRequestWithContext(ctx, "GET", "https://"+v.Endpoint+route, nil)
 	if e != nil {
 		return e
+	}
+	if HasAUTail(ctx) {
+		req.Header.Set("X-LocalLink-AU-Tail", "filler-v1")
 	}
 	trace := d.ClientTrace("mac-video")
 	defer trace.Close()

@@ -29,8 +29,11 @@ struct FileTransfers: View {
                 SettingsCard {
                     Text("Отправка с Mac").font(.headline)
                     VStack(spacing: 6) {
-                        Image(systemName: "tray.and.arrow.up").font(.title2).accessibilityHidden(true)
-                        if model.selected.isEmpty {
+                        Image(systemName:targeted ? "arrow.down.doc" : (model.selected.first?.hasDirectoryPath == true ? "folder" : "doc"))
+                            .font(.system(size:32,weight:.light)).accessibilityHidden(true)
+                            .rotationEffect(.degrees(targeted ? 4 : 0))
+                            .animation(targeted ? .easeInOut(duration:0.11).repeatCount(5,autoreverses:true) : .default,value:targeted)
+                        if targeted { Text("Положите сюда файл").font(.headline) } else if model.selected.isEmpty {
                             Text("Перетащи файлы или папки")
                         } else {
                             Text(model.selected.map(\.lastPathComponent).joined(separator: ", "))
@@ -38,7 +41,7 @@ struct FileTransfers: View {
                         }
                     }
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: 65)
+                    .frame(maxWidth: .infinity, minHeight: 105)
                     .padding(8)
                     .background(targeted ? LinkPalette.line : LinkPalette.sidebar, in: RoundedRectangle(cornerRadius: 8))
                     .dropDestination(for: URL.self, action: { urls, _ in
@@ -97,7 +100,7 @@ struct FileTransfers: View {
                         Button("Обновить", action: model.loadHistory)
                         if model.receipts.isEmpty { Text("Завершённых передач нет.").foregroundStyle(.secondary) }
                         ForEach(Array(model.receipts.enumerated()), id: \.offset) { _, item in
-                            Divider()
+                            Spacer().frame(height:3)
                             Text((item.direction == "send" ? "↑ " : "↓ ") + item.name).lineLimit(2)
                             Text(Date(timeIntervalSince1970: Double(item.at)).formatted() + " · " + ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)).font(.caption)
                             Text("SHA-256 " + item.sha256).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
