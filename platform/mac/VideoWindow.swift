@@ -703,7 +703,7 @@ final class VideoSurface: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         surface.addSubview(self)
         NSLayoutConstraint.activate([
-            leadingAnchor.constraint(equalTo: surface.leadingAnchor,constant:12),
+            trailingAnchor.constraint(equalTo: surface.trailingAnchor,constant:-12),
             topAnchor.constraint(equalTo: surface.topAnchor,constant:12),
             leadingAnchor.constraint(greaterThanOrEqualTo: surface.leadingAnchor, constant: 8),
             trailingAnchor.constraint(lessThanOrEqualTo: surface.trailingAnchor, constant: -8),
@@ -791,6 +791,41 @@ struct SessionDisplay: Equatable {
     private var onUserClose:(()->Void)?
     private var makeFiles: (() -> NSView)?
     private var keyMonitor: Any?
+    #if !LOCALLINK_VIDEO_PROBE
+    private let compactState=SessionPanelState()
+    private var compactPanel:NSView?
+    private func revealDetails(){
+        compactPanel?.removeFromSuperview();compactPanel=nil
+        menu?.isHidden=false
+        window?.makeFirstResponder(menu?.closeMenu)
+    }
+    private func showCompact(_ surface:NSView) {
+        let v=NSHostingView(rootView:SessionBar(state:compactState))
+        v.translatesAutoresizingMaskIntoConstraints=false
+        surface.addSubview(v)
+        NSLayoutConstraint.activate([
+            v.topAnchor.constraint(equalTo:surface.topAnchor,constant:12),
+            v.trailingAnchor.constraint(equalTo:surface.trailingAnchor,constant:-12)
+        ])
+        compactPanel=v;menu?.isHidden=true
+        compactState.act={ [weak self] key in
+            guard let self else{return}
+            if key.hasPrefix("primary:"){
+                let id=String(key.dropFirst(8))
+                if !changingPrimary,availableDisplays.contains(where:{$0.id==id && !$0.primary && $0.selectable}){
+                    choosePrimary?(id)
+                }
+                return
+            }
+            switch key{
+            case "tool1":menuAudio()
+            case "tool2":menuMicrophone()
+            case "tool4":menuDisconnect()
+            default:revealDetails()
+            }
+        }
+    }
+    #endif
     private var menu: StreamMenu?
     private var menuTimer: Timer?
     private var restoreCapture = false
@@ -945,6 +980,19 @@ struct SessionDisplay: Equatable {
                     active.map { "Источник · " + $0 } ?? "", currentMode, watch.pipeline, watch.decoder, fallbackNotice, surface?.menuKey.chord ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         menu.footer.stringValue = text
         menu.footer.toolTip = text
+        #if !LOCALLINK_VIDEO_PROBE
+        if compactPanel != nil {
+            if compactState.devices != availableDisplays {compactState.devices=availableDisplays}
+            if compactState.source != activeSource {compactState.source=activeSource}
+            if compactState.choosing != changingPrimary {compactState.choosing=changingPrimary}
+            let hz=String(AutoScreen.read(window?.screen).fps)+" Гц"
+            if compactState.hz != hz {compactState.hz=hz}
+            let audible=audioActive?() == true
+            if compactState.audio != audible{compactState.audio=audible}
+            if compactState.mic != peripherals.micActive{compactState.mic=peripherals.micActive}
+            if !displayNotice.isEmpty && !changingPrimary{revealDetails()}
+        }
+        #endif
     }
 
     @objc func openTransfers() {
@@ -1038,6 +1086,9 @@ struct SessionDisplay: Equatable {
         overlay.displays.target = self; overlay.displays.action = #selector(menuPrimary(_:))
         overlay.attach(to: surface)
         menu = overlay
+        #if !LOCALLINK_VIDEO_PROBE
+        showCompact(surface)
+        #endif
         updateDisplayMenu()
         refreshMenu()
         refreshDisplays?()
@@ -1053,6 +1104,9 @@ struct SessionDisplay: Equatable {
 
     private func hideMenu(returnCapture: Bool) {
         guard let menu else { return }
+        #if !LOCALLINK_VIDEO_PROBE
+        compactPanel?.removeFromSuperview();compactPanel=nil;compactState.act=nil
+        #endif
         menuTimer?.invalidate()
         menuTimer = nil
         self.menu = nil
@@ -1093,6 +1147,9 @@ struct SessionDisplay: Equatable {
 
     @objc private func menuFiles() {
         guard let view = makeFiles?(), let menu else { return }
+        #if !LOCALLINK_VIDEO_PROBE
+        revealDetails()
+        #endif
         menu.showFiles(view)
         refreshMenu()
         window?.recalculateKeyViewLoop()

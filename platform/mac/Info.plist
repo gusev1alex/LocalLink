@@ -5,8 +5,10 @@
 <key>CFBundleIdentifier</key><string>com.locallink.desktop</string>
 <key>CFBundleName</key><string>LocalLink</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.11.12</string>
-<key>CFBundleVersion</key><string>24</string>
+<key>CFBundleShortVersionString</key><string>0.11.13</string>
+<key>CFBundleVersion</key><string>25</string>
+<key>CFBundleIconFile</key><string>LocalLink.icns</string>
+<key>LSMultipleInstancesProhibited</key><true/>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSLocalNetworkUsageDescription</key><string>LocalLink подключается к доверенным устройствам в локальной сети для просмотра экрана, звука и обмена файлами.</string>
 <key>NSMicrophoneUsageDescription</key><string>LocalLink передаёт звук выбранного микрофона только по твоей команде в текущем сеансе с доверенным компьютером Windows.</string>

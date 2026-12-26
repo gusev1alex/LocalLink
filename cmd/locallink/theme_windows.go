@@ -7,9 +7,9 @@ import (
 )
 
 const (
-	hostWindowStyle = 0x02CF0000 // overlapped, resizable, clip native children
-	clientWidth     = 582
-	clientHeight    = 565
+	hostWindowStyle = 0x82080000 // WS_POPUP | WS_CLIPCHILDREN | WS_SYSMENU
+	clientWidth     = 912
+	clientHeight    = 570
 )
 
 type winRect struct{ left, top, right, bottom int32 }
@@ -66,7 +66,16 @@ func clientFrame(dpi int) winRect {
 
 func sizeHostWindow(hwnd uintptr) {
 	r := clientFrame(windowDPI(hwnd))
-	user32.NewProc("SetWindowPos").Call(hwnd, 0, 0, 0, uintptr(r.right-r.left), uintptr(r.bottom-r.top), 0x16)
+	var area winRect
+	user32.NewProc("SystemParametersInfoW").Call(48, 0, uintptr(unsafe.Pointer(&area)), 0)
+	width := min(r.right-r.left, area.right-area.left, (area.bottom-area.top)*8/5)
+	if width <= 0 {
+		width = 912
+	}
+	height := width * 5 / 8
+	user32.NewProc("SetWindowPos").Call(hwnd, 0, uintptr(area.left+(area.right-area.left-width)/2), uintptr(area.top+(area.bottom-area.top-height)/2), uintptr(width), uintptr(height), 0x14)
+	pref := uint32(2)
+	syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute").Call(hwnd, 33, uintptr(unsafe.Pointer(&pref)), 4)
 }
 
 func setMinClient(hwnd, ptr uintptr) {
@@ -107,7 +116,9 @@ func (s *windowState) updatePalette() {
 		scheme      uintptr
 	}
 	contrast.size = uint32(unsafe.Sizeof(contrast))
+	shell.contrast = false
 	if ok, _, _ := user32.NewProc("SystemParametersInfoW").Call(0x42, uintptr(contrast.size), uintptr(unsafe.Pointer(&contrast)), 0); ok != 0 && contrast.flags&1 != 0 {
+		shell.contrast = true
 		system := func(index uintptr) uintptr { value, _, _ := user32.NewProc("GetSysColor").Call(index); return value }
 		t.canvas, t.card, t.rail, t.border = system(5), system(5), system(15), system(8)
 		t.ink, t.muted, t.accent, t.onAccent = system(8), system(8), system(13), system(14)
@@ -132,7 +143,7 @@ func (s *windowState) emphasize(h uintptr) {
 func (s *windowState) layout() {
 	var client winRect
 	user32.NewProc("GetClientRect").Call(s.hwnd, uintptr(unsafe.Pointer(&client)))
-	s.theme.origin = max(0, (int(client.right)-s.dp(clientWidth))/2) - s.dp(152)
+	s.theme.origin = max(0, (int(client.right)-s.dp(582))/2) - s.dp(152)
 	for _, control := range s.theme.controls {
 		user32.NewProc("MoveWindow").Call(control.handle, uintptr(s.theme.origin+s.dp(control.x)), uintptr(s.dp(control.y)), uintptr(s.dp(control.width)), uintptr(s.dp(control.height)), 1)
 	}
@@ -175,6 +186,14 @@ func (s *windowState) paint(hwnd uintptr) uintptr {
 	var ps paintStruct
 	dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 	defer user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+	if confirming {
+		paintConfirm(dc)
+		return 0
+	}
+	if shell.ready && !shell.advanced {
+		blitFront(dc, 0, 0)
+		return 0
+	}
 	s.drawShell(hwnd, dc)
 	return 0
 }
@@ -246,6 +265,9 @@ func (s *windowState) paintLabel(dc, control uintptr) uintptr {
 
 func (s *windowState) paintButton(ptr uintptr) uintptr {
 	item := (*drawItem)(*(*unsafe.Pointer)(unsafe.Pointer(&ptr)))
+	if item.controlID >= 400 && item.controlID < 500 {
+		return drawFrontButton(int(item.controlID-400), item)
+	}
 	if item.controlType != 4 {
 		return 0
 	}

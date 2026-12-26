@@ -13,7 +13,7 @@ case "$1" in
 esac
 cd "$(dirname "$0")/.."
 root="$PWD"
-version=0.11.12
+version=0.11.13
 update="LocalLink-$version-x64.exe"
 [[ ! -e "$out/$update" && ! -L "$out/$update" ]] || fail "refusing to overwrite $out/$update"
 win="LocalLink-$version-Windows-x64"
@@ -67,6 +67,7 @@ cp "$audio" "$stage/$win/helpers/locallink-audio.exe"
 cmp "$ffmpeg" "$stage/$win/helpers/ffmpeg.exe"
 cmp "$audio" "$stage/$win/helpers/locallink-audio.exe"
 for name in "$win" "$mac"; do
+    cp internal/canvas/fonts/*.txt "$stage/$name/"
     cp "${notes[@]}" "$stage/$name/"
 done
 cp scripts/VerifyDisplay.ps1 scripts/Display165.ps1 scripts/MeasurePointer.ps1 docs/THIRD-PARTY-NOTICES.md "$stage/$win/"
@@ -117,7 +118,7 @@ codesign --verify --deep --strict --verbose=2 "$app"
 # in the tested portable package. The driver ZIP is always supplied separately.
 src="$stage/updater"
 mkdir -p "$src/cmd"
-cp go.mod "$src/"
+cp go.mod go.sum "$src/"
 cp -R cmd/locallink "$src/cmd/"
 cp -R internal "$src/"
 payload="$src/cmd/locallink/payload"

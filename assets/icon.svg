@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="LocalLink">
-<rect x="3" y="3" width="154" height="154" rx="39" fill="#252624"/>
-<rect x="28" y="37" width="65" height="48" rx="8" fill="none" stroke="#f4f2ee" stroke-width="5"/><path d="M60 86v12M44 98h32" fill="none" stroke="#f4f2ee" stroke-width="5" stroke-linecap="round"/>
-<path d="M97 68h24a7 7 0 0 1 7 7v30H81V82" fill="none" stroke="#d7a98b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M76 105h57l-4 9H80z" fill="#d7a98b"/>
-<path d="M97 49h17m-6-6 6 6-6 6" fill="none" stroke="#9ebba7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
+<rect x="4" y="4" width="152" height="152" rx="36" fill="#242526"/>
+<g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+<path stroke="#f6f5f2" d="M55 96H39Q29 96 29 86V52Q29 42 39 42H88Q98 42 98 52V61 M59 86L80 65L84 64"/>
+<path stroke="#e4b295" d="M105 64H121Q131 64 131 74V108Q131 118 121 118H73Q63 118 63 108V99 M76 96L80 95L101 74"/>
+</g></svg>

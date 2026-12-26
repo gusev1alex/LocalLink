@@ -12,3 +12,6 @@ dist/
 *.exe
 *.log
 __pycache__/
+
+*.syso
+.vendor

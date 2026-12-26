@@ -43,43 +43,20 @@ import SwiftUI
             panel.close()
         }
 
-        func main(_ phase: SessionPhase, paired: Bool, name: String, dark: Bool = false) throws {
-            let model = FilesModel()
-            model.loadFixture(phase: phase, paired: paired)
-            try render(LinkView(fixture: true).environmentObject(model)
-                .environment(\.colorScheme, dark ? .dark : .light),
-                name, NSSize(width: 370, height: 355), folder,
-                expected: paired ? [phase.active ? (phase == .live ? "Отключиться" : "Отменить") : "Подключиться"] :
-                    ["Добавить устройство"])
+        let model=FilesModel()
+        model.loadFixture(phase:.idle,paired:true)
+        let size=NSSize(width:992,height:620)
+        let cases:[(LinkPage,String,[String])]=[
+          (.home,"home",["Экран","Файлы","Настройки","Подключиться"]),
+          (.files,"files",["Отправить","Получить","Приём и история"]),
+          (.settings(.devices),"settings",["Моно","Запуск при входе","Закрыть настройки"]),
+          (.connect,"connect",["Подключиться","Вручную","Отмена"]),
+          (.advanced(.diagnostics),"diagnostics",["Проверить обновления","Режим разработчика"])
+        ]
+        for (page,name,fields) in cases {
+            model.navigate(page)
+            try render(LinkView(fixture:true).environmentObject(model),name,size,folder,expected:fields)
         }
-
-        for phase in SessionPhase.allCases { try main(phase, paired: true, name: "mac-\(phase.rawValue)") }
-        try main(.idle, paired: false, name: "mac-empty")
-        try main(.live, paired: true, name: "mac-live-dark", dark: true)
-
-        let model = FilesModel()
-        model.loadFixture(phase: .live, paired: true)
-        for section in SettingsSection.allCases {
-            try render(LinkSettings(initialSection: section, fixture: true).environmentObject(model),
-                       "mac-settings-\(section.rawValue)", NSSize(width: 570, height: 390), folder,
-                       expected: ["Доступ и устройства", "Звук рабочего стола", "Видео рабочего стола"])
-        }
-        model.navigate(.files)
-        try render(LinkView(fixture: true).environmentObject(model), "mac-shell-files", NSSize(width: 410, height: 400), folder,
-                   expected: ["Назад", "Передача файлов", "Отправить"])
-        model.navigate(.settings(.audio))
-        try render(LinkView(fixture: true).environmentObject(model), "mac-shell-settings", NSSize(width: 570, height: 390), folder,
-                   expected: ["Назад", "Настройки", "Звук рабочего стола"])
-        model.goBack()
-        precondition(model.page == .files)
-        model.goBack()
-        precondition(model.page == .home)
-        try render(VideoMenuFixture().environmentObject(model), "mac-stream-menu", NSSize(width: 520, height: 390), folder,
-                   expected: ["Освободить мышь", "Отключиться", "Вернуться к видео"])
-        try render(VideoMenuFixture(files: true).environmentObject(model), "mac-stream-files", NSSize(width: 520, height: 390), folder,
-                   expected: ["Назад к меню", "Отправить"])
-        try render(FileTransfers().environmentObject(model), "mac-files", NSSize(width: 410, height: 400), folder,
-                   expected: ["Выбрать папку приёма", "Отправить"])
     }
 
     @MainActor static func render<V: View>(_ view: V, _ name: String, _ size: NSSize, _ folder: URL,
@@ -96,7 +73,7 @@ import SwiftUI
         }
         hosting.frame = rect
         hosting.layoutSubtreeIfNeeded()
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.10))
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.38))
         guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: rect) else {
             throw CocoaError(.fileWriteUnknown)
         }

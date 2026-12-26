@@ -14,7 +14,8 @@ swiftc -module-cache-path "${LOCALLINK_SWIFT_CACHE:-$tmp/modules}" -parse-as-lib
   -D LOCALLINK_VIDEO_PROBE platform/mac/{LiveSession,LocalDiagnostics,LatencyTrace,VideoWindow,VideoOptions}.swift platform/mac/media/{HEVC,HardwareDecoder}.swift \
   scripts/fixtures/SessionProbe.swift -o "$tmp/session"
 "$tmp/session" "${2:-}" 2>&1 | tee "$out/mac-renderer.log"
+MACOSX_DEPLOYMENT_TARGET=14.0 CGO_ENABLED=1 go build -trimpath -buildmode=c-archive -o "$tmp/surface.a" ./cmd/surface
 swiftc -module-cache-path "${LOCALLINK_SWIFT_CACHE:-$tmp/modules}" -D LOCALLINK_FIXTURES -parse-as-library -O \
   -target arm64-apple-macosx14.0 platform/mac/*.swift platform/mac/media/{HEVC,HardwareDecoder}.swift \
-  scripts/fixtures/RenderNative.swift -o "$tmp/layout"
+  scripts/fixtures/RenderNative.swift "$tmp/surface.a" -o "$tmp/layout"
 "$tmp/layout" "$out" | tee "$out/mac-layout.log"

@@ -6,11 +6,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unsafe"
 )
 
-var traceCode, traceButton, themeButton, tintButton uintptr
+var traceCode, traceButton, themeButton, tintButton, tintEdit uintptr
 var lastCode string
 var scheme = 2
 var tint uint32
@@ -29,12 +30,23 @@ func themeFile() string {
 }
 func readAppearance() {
 	path := themeFile()
+	shell.mode = 1
+	shell.transparency = 75
 	if st, e := os.Lstat(path); e == nil && st.Mode().IsRegular() && st.Size() < 48 {
 		if b, e := os.ReadFile(path); e == nil {
 			var m int
 			var c uint32
 			if n, _ := fmt.Sscan(string(b), &m, &c); n == 2 && m >= 0 && m < 6 && c <= 0x1000000 {
 				scheme, tint = m, c
+				shell.mode = 1 + m%2
+				var mode, level int
+				var sys bool
+				if n, _ := fmt.Sscan(string(b), &m, &c, &mode, &level, &sys); n == 5 && mode >= 0 && mode <= 2 && level >= 0 && level <= 100 {
+					shell.mode = mode
+					shell.transparency = level
+					shell.system = sys
+					setOSMode()
+				}
 			}
 		}
 	}
@@ -43,7 +55,7 @@ func saveAppearance() {
 	if path := themeFile(); path != "" {
 		if f, e := os.CreateTemp(filepath.Dir(path), ".theme-"); e == nil {
 			defer os.Remove(f.Name())
-			_, e = fmt.Fprintln(f, scheme, tint)
+			_, e = fmt.Fprintln(f, scheme, tint, shell.mode, shell.transparency, shell.system)
 			if f.Close() == nil && e == nil {
 				_ = os.Rename(f.Name(), path)
 			}
@@ -54,27 +66,19 @@ func saveAppearance() {
 	w.repaint()
 }
 func chooseTint() {
-	var palette [16]uint32
-	var dlg struct {
-		Size                 uint32
-		Owner, Instance      uintptr
-		RGB                  uint32
-		Colors               uintptr
-		Flags                uint32
-		Data, Hook, Template uintptr
+	raw := strings.TrimPrefix(strings.TrimSpace(get(tintEdit)), "#")
+	value, err := strconv.ParseUint(raw, 16, 24)
+	if err != nil || len(raw) != 6 {
+		logLine("Введите цвет в формате #RRGGBB.")
+		return
 	}
-	dlg.Size = uint32(unsafe.Sizeof(dlg))
-	dlg.Owner = w.hwnd
-	dlg.RGB = uint32(w.theme.accent)
-	dlg.Colors = uintptr(unsafe.Pointer(&palette[0]))
-	dlg.Flags = 3
-	if ok, _, _ := comdlg32.NewProc("ChooseColorW").Call(uintptr(unsafe.Pointer(&dlg))); ok != 0 {
-		tint = dlg.RGB + 1
-		if scheme < 2 {
-			scheme += 2
-		}
-		saveAppearance()
+	shell.system = false
+	tint = uint32(color(uintptr(value))) + 1
+	if scheme < 2 {
+		scheme += 2
 	}
+	saveAppearance()
+	openFront(pageSettings)
 }
 func mixColor(a, b uintptr, p int) uintptr {
 	var v uintptr

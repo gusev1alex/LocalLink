@@ -20,6 +20,12 @@ for package in (mac, windows):
             check(member, content)
             if package == windows and member.endswith(".exe") and content not in exe:
                 raise SystemExit("Installer differs from Windows archive")
+        required=["OFL.txt","LICENSE-x-image.txt","LICENSE-x-text.txt"]
+        if package==mac:
+            required+=["LocalLink.icns","LocalLinkTemplate.png"]
+        for item in required:
+            if not any(path.endswith("/"+item) for path in archive.namelist()):
+                raise SystemExit("Required asset missing: "+item)
         if package == windows:
             for name in ("COPYING.LGPLv2.1", "ffmpeg-8.0.1.tar.xz", "nv-codec-headers-13.0.19.0.tar.gz",
                          "ffmpeg-locallink-timings.patch", "build-windows-ffmpeg.sh", "THIRD-PARTY-NOTICES.md"):

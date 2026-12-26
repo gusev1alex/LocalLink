@@ -26,13 +26,15 @@ struct PairedDevice: Decodable, Identifiable, Equatable {
 }
 
 enum LinkPage: Equatable {
-    case home, files, settings(SettingsSection)
+    case home, files, queue, connect, advanced(SettingsSection), settings(SettingsSection)
 
     var title: String {
         switch self {
         case .home: "LocalLink"
         case .files: "Передача файлов"
-        case .settings: "Настройки"
+        case .settings, .advanced: "Настройки"
+        case .connect: "Подключение"
+        case .queue: "Передача файлов"
         }
     }
 }
@@ -202,7 +204,7 @@ struct FileReceipt: Decodable {
     @Published private(set) var pairDone = 0
     @Published var pairingAddress = ""
     func searchPairing() {
-        guard !searching, !pairing else { return }
+        guard !offlineReview, !searching, !pairing else { return }
         searching = true
         candidates = []
         pairNotice = ""
@@ -713,7 +715,6 @@ struct FileReceipt: Decodable {
     }
 
     func watch() {
-        guard !offlineReview else {return}
         guard !offlineReview, let device = selectedDevice, !sessionPhase.active else { return }
         if let id = UUID(uuidString: videoMode), !videoProfiles.contains(where: { $0.id == id }) {
             videoMode = VideoRequest.automatic
@@ -1115,6 +1116,13 @@ struct FileReceipt: Decodable {
     }
 #endif
 
+    @Published var confirmExit=false
+    func stopSharing(){
+        disconnect()
+        if pairing { cancelPair() }
+        if listening { receive() }
+        if sending { send() }
+    }
     func stopAll() {
         stopping = true
         networkRefresh?.cancel()
@@ -1144,17 +1152,31 @@ struct LinkView: View {
     var fixture = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            DeskTabs()
-            switch model.page {
-            case .home: Connections { showPairing = true }
-            case .files: FileTransfers()
-            case .settings(let section):
-                LinkSettings(initialSection: section, fixture: fixture).id(section)
+        ZStack {
+            if showPairing {
+                SettingsCard {pairing()}.frame(maxWidth:510)
+            } else {
+                switch model.page {
+                case .advanced(let section):
+                    VStack(spacing:6){
+                        HStack{
+                            Button("‹  Назад"){model.goBack()}.buttonStyle(.plain)
+                            Spacer()
+                            Button("Закрыть"){model.navigate(.home)}.buttonStyle(.plain)
+                        }.padding(.horizontal,30).padding(.top,30)
+                        LinkSettings(initialSection:section,fixture:fixture).id(section)
+                    }
+                case .queue:
+                    VStack{
+                        HStack{Button("‹  Файлы"){model.navigate(.files)}.buttonStyle(.plain);Spacer()}.padding(.horizontal,30).padding(.top,32)
+                        FileTransfers()
+                    }
+                default: CanvasShell(pairing:$showPairing)
+                }
             }
         }
-        .frame(minWidth: !fixture && model.sessionPhase.active ? 520 : 575,
-               minHeight: !fixture && model.sessionPhase.active ? 390 : 355)
+        .frame(minWidth:model.sessionPhase.active ? 520:784,maxWidth:.infinity,
+               minHeight:model.sessionPhase.active ? 390:490,maxHeight:.infinity)
         .background(DeskBackdrop())
         .background(DeskWindow())
         .font(.custom("PTSerif-Regular", size:15))
@@ -1170,13 +1192,26 @@ struct LinkView: View {
                     .opacity(model.sessionPhase.active ? 1 : 0)
             }
         }
-        .overlay(alignment:.topTrailing) {
+        .overlay(alignment:.topLeading) {
             if developer && model.sessionPhase.active { LiveMeters().padding(16).allowsHitTesting(false) }
         }
         .tint(system && theme >= 2 ? Color(nsColor:.controlAccentColor) : (custom > 0 && theme >= 2 ? DeskStyle.color(custom-1) : DeskStyle.accent))
-        .sheet(isPresented: $showPairing, content: pairing)
+        .overlay {
+            if model.confirmExit {
+                SettingsCard {
+                    Text("Остановить сеанс и передачи и выйти?")
+                    HStack {
+                        Button("Остаться"){model.confirmExit=false}
+                        Button("Выйти",role:.destructive){
+                            Resident.shared.confirmed=true;NSApp.terminate(nil)
+                        }
+                    }
+                }.frame(width:380)
+            }
+        }
         .onAppear {
             if !fixture {
+                Resident.shared.start(model)
                 ReleaseMonitor.shared.start()
                 model.presentMain = { [openWindow] in openWindow(id: "main") }
                 model.load()
@@ -1187,7 +1222,7 @@ struct LinkView: View {
         }
         .onChange(of: model.remoteInput) { _, _ in model.savePreferences() }
         .onChange(of: model.relativeMouse) { _, _ in model.savePreferences() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in ReleaseMonitor.shared.stop(); model.stopAll() }
+
     }
 
     private func pairing() -> some View {
@@ -1330,6 +1365,18 @@ struct HostStatus: Decodable {
 
 #if !LOCALLINK_FIXTURES
 final class LaunchDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {false}
+    func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
+        if !Resident.shared.confirmed && Resident.shared.busy {
+            Resident.shared.confirm();return .terminateCancel
+        }
+        return .terminateNow
+    }
+    func applicationWillTerminate(_ notification:Notification){Resident.shared.finish()}
+    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool {
+        if !flag {Resident.shared.open()}
+        return true
+    }
     func applicationShouldRestoreApplicationState(_ app: NSApplication) -> Bool { !DeskStyle.review }
     func applicationShouldSaveApplicationState(_ app: NSApplication) -> Bool { !DeskStyle.review }
 }
@@ -1342,7 +1389,7 @@ final class LaunchDelegate: NSObject, NSApplicationDelegate {
     @NSApplicationDelegateAdaptor(LaunchDelegate.self) var launchDelegate
     var body: some Scene {
         Window("LocalLink", id: "main") { LinkView().environmentObject(model) }
-            .defaultSize(width: 750, height: 540)
+            .defaultSize(width: 992, height: 620)
             .windowStyle(.hiddenTitleBar)
             .commands {
                 CommandGroup(after: .newItem) {

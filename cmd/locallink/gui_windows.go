@@ -198,7 +198,7 @@ func (s *windowState) render(localIP string) {
 	}
 
 	s.back = button(nil, "‹ Назад", 174, 22, 80, 35, 150)
-	s.homeNav = button(nil, "&Подключения", 258, 22, 145, 36, 114)
+	s.homeNav = button(nil, "&Экран", 258, 22, 145, 36, 114)
 	fileTab = button(nil, "&Файлы", 407, 22, 105, 36, 113)
 	button(nil, "+ Устройство", 518, 22, 139, 36, 138)
 	button(nil, "&Настройки", 668, 22, 41, 37, 151)
@@ -258,8 +258,10 @@ func (s *windowState) render(localIP string) {
 	label(g, "Выход для системного звука", 449, 160, 247, 37)
 	label(g, "Кодировщик и выход захвата", 188, 272, 247, 37)
 	label(g, "Слушатели, дисплеи и журнал", 449, 272, 247, 37)
-	themeButton = button(g, "Тема · "+schemeTitles[scheme], 188, 309, 244, 29, 196)
-	tintButton = button(g, "Свой цвет…", 443, 309, 125, 29, 197)
+	themeButton = button(g, "Тема · "+schemeTitles[scheme], 188, 309, 167, 29, 196)
+	tintEdit = add(g, "EDIT", "#58789B", 363, 311, 86, 26, edit, 0)
+	sendMessage.Call(tintEdit, 0xc5, 7, 0)
+	tintButton = button(g, "Применить", 457, 309, 110, 29, 197)
 	button(g, "Системный", 575, 309, 120, 29, 198)
 	s.startupLabel = label(g, "", 188, 359, 505, 25)
 	s.startupButton = button(g, "Включить автозапуск", 188, 396, 221, 36, 148)
@@ -346,13 +348,17 @@ func (s *windowState) render(localIP string) {
 	label(x, "Только метки времени и счётчики. Подробности и графики на Mac.", 188, 218, 507, 40)
 	s.status = add(x, "EDIT", "", 188, 262, 509, 225, tab|0xA01844, 0)
 	s.notice = label(nil, "", 173, 523, 539, 35)
-	shell32.NewProc("DragAcceptFiles").Call(w.hwnd, 1)
-	s.showPage(pageHost, false)
+	startDrop()
+	shell.ready = true
+	openFront(pageHost)
 	s.layout()
 }
 
 func (s *windowState) showPage(page winPage, focus bool) {
 	s.page = page
+	for _, c := range s.theme.controls {
+		visible(c.handle, true)
+	}
 	if page == pageLimits {
 		updateDeviceFields()
 	}
@@ -366,7 +372,7 @@ func (s *windowState) showPage(page winPage, focus bool) {
 	for _, control := range s.devicePickerUI {
 		show.Call(control, boolMode(page == pageHost || page == pageFiles || page == pageAccess || page == pageLimits))
 	}
-	show.Call(s.back, boolMode(len(s.history) > 0))
+	show.Call(s.back, 1)
 	s.updateHostUI()
 	s.repaint()
 	if focus {
@@ -383,6 +389,14 @@ func (s *windowState) showPage(page winPage, focus bool) {
 }
 
 func (s *windowState) navigate(page winPage) {
+	if !shell.advanced {
+		if page == pageHost || page == pageFiles || page == pageSettings {
+			openFront(page)
+		} else {
+			showAdvanced(page)
+		}
+		return
+	}
 	if page == s.page {
 		return
 	}
@@ -405,6 +419,10 @@ func (s *windowState) navigate(page winPage) {
 }
 
 func (s *windowState) goBack() {
+	if len(s.history) == 0 {
+		openFront(shell.lastPage)
+		return
+	}
 	if n := len(s.history); n > 0 {
 		page := s.history[n-1]
 		s.history = s.history[:n-1]
@@ -569,7 +587,7 @@ func (s *windowState) updateHostUI() {
 		setChanged(s.notice, "Новый запрос на сопряжение. Открой «Устройства».")
 	}
 	for _, control := range s.manualUI {
-		user32.NewProc("ShowWindow").Call(control, boolMode(s.page == pageHost && s.hostProfile == nil))
+		user32.NewProc("ShowWindow").Call(control, boolMode(shell.advanced && s.page == pageHost && s.hostProfile == nil))
 	}
 }
 
@@ -633,14 +651,6 @@ func chooseFolder() string {
 		return ""
 	}
 	return syscall.UTF16ToString(out)
-}
-func yesNo(text string) bool {
-	v, _ := syscall.UTF16PtrFromString(text)
-	title, _ := syscall.UTF16PtrFromString("LocalLink · подтверждение")
-	r, _, _ := user32.NewProc("MessageBoxW").Call(w.hwnd, uintptr(unsafe.Pointer(v)), uintptr(unsafe.Pointer(title)), 0x124)
-	runtime.KeepAlive(v)
-	runtime.KeepAlive(title)
-	return r == 6
 }
 func updateQueue() {
 	names := make([]string, 0, len(w.selected))
@@ -1145,12 +1155,60 @@ func refreshStartup() {
 }
 
 func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
+	if msg != 0 && uintptr(msg) == tray.created {
+		tray.present = false
+		ensureTray()
+		return 0
+	}
+	if shell.ready && confirming && routeConfirm(hwnd, msg, wp, lp) {
+		return 0
+	}
 	switch msg {
+	case 0x10: // WM_CLOSE
+		if !tray.present {
+			ensureTray()
+		}
+		if tray.present {
+			visible(hwnd, false)
+		} else {
+			user32.NewProc("ShowWindow").Call(hwnd, 6)
+		}
+		return 0
+	case trayCallback:
+		if lp == 0x202 {
+			bringForward(hwnd)
+		} else if lp == 0x205 || lp == 0x7b {
+			trayMenu()
+		}
+		return 0
+	case 0x84: // hit-test empty glass and resize edges
+		return chromeHit(hwnd, lp)
+	case 0x2e0:
+		if shell.ready {
+			w.theme.dpi = int(wp & 0xffff)
+			r := (*winRect)(*(*unsafe.Pointer)(unsafe.Pointer(&lp)))
+			user32.NewProc("SetWindowPos").Call(hwnd, 0, uintptr(r.left), uintptr(r.top), uintptr(r.right-r.left), uintptr(r.bottom-r.top), 0x14)
+			w.layout()
+			redrawFront()
+			ensureTray()
+		}
+		return 0
+	case 0x214: // WM_SIZING
+		r := (*winRect)(*(*unsafe.Pointer)(unsafe.Pointer(&lp)))
+		if wp == 3 || wp == 6 {
+			r.right = r.left + (r.bottom-r.top)*8/5
+		} else if wp == 4 || wp == 5 {
+			r.top = r.bottom - (r.right-r.left)*5/8
+		} else {
+			r.bottom = r.top + (r.right-r.left)*5/8
+		}
+		return 1
 	case 0x007e: // WM_DISPLAYCHANGE
 		schedulePreferredPrimary()
 	case 0x0005: // WM_SIZE
-		if w.hwnd != 0 {
+		if w.hwnd != 0 && shell.ready {
 			w.layout()
+			redrawFront()
 		}
 	case 0x000F: // WM_PAINT
 		return w.paint(hwnd)
@@ -1168,18 +1226,29 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 			refreshReadiness()
 		}
 	case 0x0015, 0x001A: // system colors or settings changed
-		if w.hwnd != 0 {
+		if w.hwnd != 0 && shell.ready {
+			setOSMode()
+			ensureTray()
+			redrawFront()
 			w.updatePalette()
 			w.repaint()
 		}
 	case wmCommand:
+		if v := wp & 0xffff; v >= 400 && v < 500 {
+			if wp>>16 == 0 {
+				canvasClick(int(v - 400))
+			}
+			return 0
+		}
 		switch wp & 0xffff {
 		case 196:
 			scheme = (scheme + 1) % 6
+			shell.mode = scheme%2 + 1
 			saveAppearance()
 		case 197:
 			chooseTint()
 		case 198:
+			shell.system = true
 			tint = 0
 			if scheme < 2 {
 				scheme += 2
@@ -1202,7 +1271,7 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 		case 150:
 			w.goBack()
 		case 151:
-			w.navigate(pageSettings)
+			openFront(pageSettings)
 		case 152:
 			cancelHostRetry()
 			stopFiles()
@@ -1502,9 +1571,9 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 				editDeviceAccess(0)
 			}
 		case 113:
-			w.navigate(pageFiles)
+			openFront(pageFiles)
 		case 114:
-			w.navigate(pageHost)
+			openFront(pageHost)
 		case 101:
 			if w.hostProfile != nil {
 				logLine("Приёмом управляет постоянный профиль. Права в разделе «Доступ».")
@@ -1937,6 +2006,10 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 						logLine("Ошибка: " + e.Error())
 					}
 					w.tx = nil
+					shell.latest = transfer.FileProgress{}
+					if w.page == pageFiles {
+						loadHistory()
+					}
 					set(w.sendBtn, "Отправить")
 				})
 			}()
@@ -1961,22 +2034,9 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 		}
 		return 0
 	case wmDrop:
-		w.navigate(pageFiles)
+		openFront(pageFiles)
 		defer shell32.NewProc("DragFinish").Call(wp)
-		q := shell32.NewProc("DragQueryFileW")
-		count, _, _ := q.Call(wp, 0xffffffff, 0, 0)
-		for i := uintptr(0); i < count; i++ {
-			n, _, _ := q.Call(wp, i, 0, 0)
-			b := make([]uint16, n+1)
-			q.Call(wp, i, uintptr(unsafe.Pointer(&b[0])), n+1)
-			path := syscall.UTF16ToString(b)
-			if e := transfer.CheckLocalPath(path); e != nil {
-				logLine(e.Error())
-				continue
-			}
-			w.selected = append(w.selected, path)
-		}
-		updateQueue()
+		queueDrop(wp)
 		return 0
 	case wmDispatch:
 		for {
@@ -1997,6 +2057,9 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 			return 0
 		}
 	case wmTimer:
+		if shell.ready && !shell.advanced {
+			redrawFront()
+		}
 		if traceButton != 0 && !transfer.TraceArmed() {
 			setChanged(traceButton, "Разрешить запись")
 		}
@@ -2017,6 +2080,8 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 		user32.NewProc("DestroyWindow").Call(hwnd)
 		return 1
 	case wmDestroy:
+		closeTray()
+		endDrop()
 		stopReleaseCheck()
 		w.closeTheme()
 		cancelHostRetry()
@@ -2103,10 +2168,15 @@ func createHostWindow(className, caption string) error {
 
 func startWindow() {
 	runtime.LockOSThread()
+	slot := takeWindowSlot()
+	if slot == 0 {
+		return
+	}
+	defer kernel32.NewProc("CloseHandle").Call(slot)
 	enablePerMonitorDPI()
 	ole := syscall.NewLazyDLL("ole32.dll")
-	ole.NewProc("CoInitializeEx").Call(0, 2)
-	defer ole.NewProc("CoUninitialize").Call()
+	ole.NewProc("OleInitialize").Call(0)
+	defer ole.NewProc("OleUninitialize").Call()
 	w.ui = make(chan func(), 128)
 	w.instance, _, _ = kernel32.NewProc("GetModuleHandleW").Call(0)
 	if err := createHostWindow("LocalLinkV1Window", "LocalLink "+transfer.Version); err != nil {
@@ -2159,6 +2229,8 @@ func startWindow() {
 		setDisplayPolicy(p.Display)
 	}
 	refreshDeviceList()
+	initTray()
+	openFront(pageHost)
 	user32.NewProc("ShowWindow").Call(w.hwnd, 5)
 	if os.Getenv("LOCALLINK_SETUP_WINDOW_ONLY") == "1" {
 		_ = os.Unsetenv("LOCALLINK_SETUP_WINDOW_ONLY")
@@ -2214,6 +2286,24 @@ func refreshRecords() {
 }
 func showFileProgress(p transfer.FileProgress) {
 	ui(func() {
+		shell.latest = p
 		set(w.progress, fmt.Sprintf("%.1f / %.1f МиБ · %.1f МиБ/с", float64(p.Bytes)/(1<<20), float64(p.Total)/(1<<20), float64(p.BytesPerSecond)/(1<<20)))
 	})
+}
+
+func queueDrop(wp uintptr) {
+	q := shell32.NewProc("DragQueryFileW")
+	count, _, _ := q.Call(wp, 0xffffffff, 0, 0)
+	for i := uintptr(0); i < count; i++ {
+		n, _, _ := q.Call(wp, i, 0, 0)
+		b := make([]uint16, n+1)
+		q.Call(wp, i, uintptr(unsafe.Pointer(&b[0])), n+1)
+		path := syscall.UTF16ToString(b)
+		if e := transfer.CheckLocalPath(path); e != nil {
+			logLine(e.Error())
+			continue
+		}
+		w.selected = append(w.selected, path)
+	}
+	updateQueue()
 }

@@ -131,5 +131,6 @@ func showReleaseInfo() {
 	if p.State == "ready" {
 		info += "\n" + p.Path + "\nОткройте установщик вручную, когда нет подключений."
 	}
-	showSetup(info)
+	logLine(info)
+	showAdvanced(pageDiagnostics)
 }

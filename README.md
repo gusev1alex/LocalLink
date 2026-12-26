@@ -20,11 +20,11 @@ LocalLink connects an interactive Windows desktop to an Apple Silicon Mac direct
 
 | Platform | Package |
 | --- | --- |
-| macOS · Apple Silicon | [LocalLink 0.11.12 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/LocalLink-0.11.12-macOS-arm64.zip) |
-| Windows · x64 | [LocalLink 0.11.12 · installer](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/LocalLink-0.11.12-x64.exe) |
-| Windows · portable + corresponding FFmpeg sources | [LocalLink 0.11.12 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/LocalLink-0.11.12-Windows-x64.zip) |
+| macOS · Apple Silicon | [LocalLink 0.11.13 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/LocalLink-0.11.13-macOS-arm64.zip) |
+| Windows · x64 | [LocalLink 0.11.13 · installer](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/LocalLink-0.11.13-x64.exe) |
+| Windows · portable + corresponding FFmpeg sources | [LocalLink 0.11.13 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/LocalLink-0.11.13-Windows-x64.zip) |
 
-[All releases](https://github.com/gusev1alex/LocalLink/releases) · [Release notes](docs/RELEASE-0.11.12.md) · [Signed manifest](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/manifest.json) · [Manifest signature](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.12/manifest.sig)
+[All releases](https://github.com/gusev1alex/LocalLink/releases) · [Release notes](docs/RELEASE-0.11.13.md) · [Signed manifest](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/manifest.json) · [Manifest signature](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/manifest.sig)
 
 **First connection**
 
@@ -50,7 +50,9 @@ The Mac package is ad-hoc signed, not notarized; the Windows installer is not Au
 
 ## Interface
 
-The UI uses neutral backgrounds, restrained accents, soft depth, fine-grain texture and separate Connections and Files tabs. PT Serif is used when installed. Windows uses a native system frame.
+The main Mac and Windows pages use one native drawing module with embedded PT Serif. Two file panes show the local queue and paired transfer history. There is no remote filesystem browser.
+
+The UI uses neutral backgrounds, restrained accents, soft depth, fine-grain texture and floating Screen and Files tabs. Both desktop shells keep settings in the same window.
 
 <table>
 <tr>
@@ -63,7 +65,9 @@ The UI uses neutral backgrounds, restrained accents, soft depth, fine-grain text
 </tr>
 </table>
 
-Screens rendered from the actual macOS SwiftUI views of 0.11.12 using isolated demonstration data; not a screenshot of a live connection. [All six themes and design review](docs/INTERFACE.md).
+These previews use the shared 0.11.13 desktop renderer with synthetic data. [All six themes and design review](docs/INTERFACE.md).
+
+Closing the window keeps LocalLink in the Mac menu bar or Windows notification area. Click the menu bar icon or right-click the tray icon for Settings, Stop, Check for Updates and Quit. Use Quit before replacing the app. A closed window can still receive authorized transfers.
 
 ## Developer mode
 
@@ -83,7 +87,7 @@ Frame intervals measure cadence, not mouse-to-screen delay. Packet counts includ
 | HEVC frame preparation, synthetic Mac test (median) | 7.16 ms | 0.17 ms |
 | Initial Mac audio queue, synthetic test | 40 ms | 20 ms |
 
-The 0.11.12 video test uses 24 synthetic 2560×1440 frames per codec and a target cadence of 165 Hz. Decoder time itself increased slightly in this short test. These are isolated stage measurements, not gaming latency. Real Windows/Mac 0.11.12 streaming, gaming FPS, 10-bit capture, physical input and audio remain unverified.
+The 0.11.12 video test uses 24 synthetic 2560×1440 frames per codec and a target cadence of 165 Hz. Decoder time itself increased slightly in this short test. These are isolated stage measurements, not gaming latency. Real Windows/Mac 0.11.13 streaming, gaming FPS, 10-bit capture, physical input and audio remain unverified.
 
 ## Network and security
 

@@ -107,7 +107,7 @@ struct LinkSettings: View {
                         Text(current.subtitle).foregroundStyle(.secondary)
                     }
                     switch current {
-                    case .devices: AppearanceSettings(); devices
+                    case .devices: devices
                     case .files: files
                     case .audio: audio
                     case .video: VideoSettings()

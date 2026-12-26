@@ -1,29 +1,69 @@
 # Interface · Option 09
 
-Actual macOS 0.11.12 SwiftUI views rendered offscreen against demonstration data. All addresses are reserved for documentation. No real pair, credentials or user files were used.
+LocalLink 0.11.13 draws the main surfaces using the same native Go renderer in SwiftUI/AppKit and Win32. The 1100 × 687.5 design grid, card positions, eight-tooth gear, shadow offsets, glass gradients and six palettes follow the supplied Option 09 canvas. The renderer embeds PT Serif. Font rasterization, corner clipping and shadow falloff can differ from the reference.
 
-| Monochrome | Light | Dark |
+These are images from the shared drawing code using demonstration data. They show no real peer, file, game or credentials. The example desktop under the session menu is synthetic. The host manages access to Windows. The Mac client opens a viewing session. Secondary forms and platform permission prompts use native controls.
+
+## Light monochrome
+
+| Computers | Files | Drop target |
 | --- | --- | --- |
-| Pure neutral surfaces | ![Light monochrome](../assets/screens/connections-0.png) | ![Dark monochrome](../assets/screens/connections-1.png) |
-| One accent | ![Light accent](../assets/screens/connections-2.png) | ![Dark accent](../assets/screens/connections-3.png) |
-| Multiple semantic accents | ![Light multicolor](../assets/screens/connections-4.png) | ![Dark multicolor](../assets/screens/connections-5.png) |
+| ![Computers · Light monochrome](../assets/screens/connections-0.png) | ![Files · Light monochrome](../assets/screens/files-0.png) | ![Drop target · Light monochrome](../assets/screens/drop-0.png) |
 
-| Files | Settings |
-| --- | --- |
-| ![Light files](../assets/screens/files-2.png) | ![Light settings](../assets/screens/settings-2.png) |
-| ![Dark files](../assets/screens/files-3.png) | ![Dark settings](../assets/screens/settings-3.png) |
+| Settings | Connection | Session menu |
+| --- | --- | --- |
+| ![Settings · Light monochrome](../assets/screens/settings-0.png) | ![Connection · Light monochrome](../assets/screens/connect-0.png) | ![Session menu · Light monochrome](../assets/screens/session-0.png) |
 
-## Design review
+## Dark monochrome
 
-| Requirement | 0.11.12 |
-| --- | --- |
-| Neutral light/dark, six themes | Confirmed in macOS fixture renders. Accent and connection state colors are distinct in multicolor mode. |
-| Floating top tabs, no left rail or extra title row | Confirmed in macOS renders. Windows source has top tabs, but native title bar remains. |
-| Equal-size device cards; disabled gray offline devices | Confirmed in macOS renders; offline button is inactive, though its text in dark mode is too faint. |
-| PT Serif and rounded hollow 8-tooth gear | Mac renders show serif headings and smooth outline gear; PT Serif depends on font installation. Some supporting controls retain system text. |
-| Soft shadows toward lower right, subtle static grain | Grain is visible in both themes and too pronounced on dark backgrounds; selected cards have soft shadows. The main cards are solid, not translucent matte glass. |
-| Files as separate tab, drop state and motion | Separate file UI rendered. macOS source has the drop message and animated state. Drag interaction, Windows drop and motion need live verification. |
-| Settings and session opacity | Appearance controls are visible on macOS; actual fullscreen overlay and Windows behavior not live-tested. |
-| Layout | Mac screens generally follow the intended hierarchy. Some stock controls, unused space and unbalanced secondary pages still differ from the approved aesthetic. |
+| Computers | Files | Drop target |
+| --- | --- | --- |
+| ![Computers · Dark monochrome](../assets/screens/connections-1.png) | ![Files · Dark monochrome](../assets/screens/files-1.png) | ![Drop target · Dark monochrome](../assets/screens/drop-1.png) |
 
-The initial visual direction is implemented, not a pixel-for-pixel reproduction of the original design SVG. Windows has been cross-compiled; its layout and interaction on physical hardware have not been visually confirmed.
+| Settings | Connection | Session menu |
+| --- | --- | --- |
+| ![Settings · Dark monochrome](../assets/screens/settings-1.png) | ![Connection · Dark monochrome](../assets/screens/connect-1.png) | ![Session menu · Dark monochrome](../assets/screens/session-1.png) |
+
+## Light blue
+
+| Computers | Files | Drop target |
+| --- | --- | --- |
+| ![Computers · Light blue](../assets/screens/connections-2.png) | ![Files · Light blue](../assets/screens/files-2.png) | ![Drop target · Light blue](../assets/screens/drop-2.png) |
+
+| Settings | Connection | Session menu |
+| --- | --- | --- |
+| ![Settings · Light blue](../assets/screens/settings-2.png) | ![Connection · Light blue](../assets/screens/connect-2.png) | ![Session menu · Light blue](../assets/screens/session-2.png) |
+
+## Dark blue
+
+| Computers | Files | Drop target |
+| --- | --- | --- |
+| ![Computers · Dark blue](../assets/screens/connections-3.png) | ![Files · Dark blue](../assets/screens/files-3.png) | ![Drop target · Dark blue](../assets/screens/drop-3.png) |
+
+| Settings | Connection | Session menu |
+| --- | --- | --- |
+| ![Settings · Dark blue](../assets/screens/settings-3.png) | ![Connection · Dark blue](../assets/screens/connect-3.png) | ![Session menu · Dark blue](../assets/screens/session-3.png) |
+
+## Light multicolor
+
+| Computers | Files | Drop target |
+| --- | --- | --- |
+| ![Computers · Light multicolor](../assets/screens/connections-4.png) | ![Files · Light multicolor](../assets/screens/files-4.png) | ![Drop target · Light multicolor](../assets/screens/drop-4.png) |
+
+| Settings | Connection | Session menu |
+| --- | --- | --- |
+| ![Settings · Light multicolor](../assets/screens/settings-4.png) | ![Connection · Light multicolor](../assets/screens/connect-4.png) | ![Session menu · Light multicolor](../assets/screens/session-4.png) |
+
+## Dark multicolor
+
+| Computers | Files | Drop target |
+| --- | --- | --- |
+| ![Computers · Dark multicolor](../assets/screens/connections-5.png) | ![Files · Dark multicolor](../assets/screens/files-5.png) | ![Drop target · Dark multicolor](../assets/screens/drop-5.png) |
+
+| Settings | Connection | Session menu |
+| --- | --- | --- |
+| ![Settings · Dark multicolor](../assets/screens/settings-5.png) | ![Connection · Dark multicolor](../assets/screens/connect-5.png) | ![Session menu · Dark multicolor](../assets/screens/session-5.png) |
+
+## Verification
+
+Run `go run ./cmd/artwork` to reproduce the previews and `go test ./internal/canvas` to verify layout bounds, control identities, offline restrictions and the principal actions across six rendering scales. A render fixture cannot verify platform integration. Windows was cross-compiled. Its physical tray, drag-and-drop and DPI behavior still need a Windows session.
