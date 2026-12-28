@@ -5,8 +5,9 @@
 <key>CFBundleIdentifier</key><string>com.locallink.desktop</string>
 <key>CFBundleName</key><string>LocalLink</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.11.13</string>
-<key>CFBundleVersion</key><string>25</string>
+<key>CFBundleShortVersionString</key><string>0.11.14</string>
+<key>CFBundleVersion</key><string>26</string>
+<key>ATSApplicationFontsPath</key><string>Fonts</string>
 <key>CFBundleIconFile</key><string>LocalLink.icns</string>
 <key>LSMultipleInstancesProhibited</key><true/>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

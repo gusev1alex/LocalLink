@@ -65,7 +65,10 @@ final class LocalDiagnostics: @unchecked Sendable {
     func networkWindow() -> NetworkWindow {
         lock.lock(); defer { lock.unlock() }
         let now = ProcessInfo.processInfo.systemUptime
-        let current = now - networkSampleAt <= 3 && recentRTT.count >= 4 ? recentRTT.max() : nil
+        // A single outlier can straddle two health checks. Require a
+        // majority of the recent probes to exceed the congestion threshold.
+        let current = now - networkSampleAt <= 3 && recentRTT.count >= 4
+            ? recentRTT.sorted()[(recentRTT.count - 1) / 2] : nil
         return NetworkWindow(at: now, enqueued: enqueued, recentRTTMS: current)
     }
 
@@ -73,9 +76,11 @@ final class LocalDiagnostics: @unchecked Sendable {
         guard (1...2_000_000).contains(microseconds) else { return }
         lock.lock(); defer { lock.unlock() }
         tlsRTT.record(Double(microseconds) / 1_000_000)
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - networkSampleAt > 3 { recentRTT.removeAll(keepingCapacity: true) }
         recentRTT.append(Double(microseconds) / 1000)
         if recentRTT.count > 6 { recentRTT.removeFirst() }
-        networkSampleAt = ProcessInfo.processInfo.systemUptime
+        networkSampleAt = now
     }
 
     func decoded(in seconds: TimeInterval) {

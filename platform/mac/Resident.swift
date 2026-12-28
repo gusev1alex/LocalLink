@@ -45,10 +45,14 @@ import SwiftUI
             let it=NSMenuItem(title:label,action:handler,keyEquivalent:"")
             it.target=self;menu.addItem(it)
         }
-        let status=model.sessionPhase.active ? "Сеанс активен":(model.sending ? "Передача файлов":(model.listening ? "Приём открыт":"Нет активных сеансов"))
+        let status:String
+        if model.sessionPhase.active { status=model.sessionPhase.title }
+        else if model.sending || !model.incomingProgress.isEmpty { status="Передача файлов" }
+        else if model.pairing || !model.incomingID.isEmpty { status="Сопряжение" }
+        else { status=model.listening ? "Приём открыт":"Нет активных сеансов" }
         add(status,nil);menu.addItem(.separator())
         add("Открыть LocalLink",#selector(open))
-        add("Настройки…",#selector(settings))
+        add("Настройки…",model.sessionPhase.active ? nil:#selector(settings))
         add("Остановить сеанс и передачи",busy || model.listening ? #selector(stop):nil)
         add("Проверить обновления",#selector(updates))
         menu.addItem(.separator());add("Выйти",#selector(quit))

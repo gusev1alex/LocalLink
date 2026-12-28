@@ -2,33 +2,6 @@ import AppKit
 import SwiftUI
 import ServiceManagement
 
-// Statically linked to the very same painter used by the Win32 host.
-// Repaint only when presentation data changes, never on a frame callback.
-@_silgen_name("LLRender")
-private func paintSurface(_ json:UnsafeRawPointer,_ n:Int32,_ width:Int32,_ pixels:UnsafeMutableRawPointer,_ hits:UnsafeMutableRawPointer)->Int32
-
-private struct CanvasHit: Decodable {
-    let ID,Label:String
-    let X,Y,W,H:Double
-    let Disabled:Bool
-}
-private struct CanvasFrame {
-    let image:CGImage
-    let buttons:[CanvasHit]
-    init?(_ bytes:Data,_ width:Int){
-        let h=(width*5+4)/8
-        var rgba=Data(count:4*width*h),meta=Data(count:65536)
-        let n=bytes.withUnsafeBytes { src in rgba.withUnsafeMutableBytes { dst in meta.withUnsafeMutableBytes { hit in
-            paintSurface(src.baseAddress!,Int32(src.count),Int32(width),dst.baseAddress!,hit.baseAddress!)
-        }}}
-        guard n>0,let controls=try? JSONDecoder().decode([CanvasHit].self,from:meta.prefix(Int(n))),
-              let provider=CGDataProvider(data:rgba as CFData),
-              let cg=CGImage(width:width,height:h,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:4*width,
-                   space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
-                   provider:provider,decode:nil,shouldInterpolate:true,intent:.defaultIntent) else{return nil}
-        image=cg; buttons=controls
-    }
-}
 private struct ControlArea: View {
     let hit:CanvasHit
     let invoke:(String)->Void
@@ -178,7 +151,7 @@ struct CanvasShell: View {
             s["Width"]=v.map{"\($0.height)p"} ?? "\(auto.width) × \(auto.height)"
             s["Hz"]="\(v?.fps ?? auto.fps) Гц"
             s["Codec"]=v?.color.hasPrefix("hevc")==true ? "HEVC":(v==nil ? "Авто":"H.264")
-            s["Depth"]=v.map{$0.color=="hevc-native10" ? "10 бит":"8 бит"} ?? "Авто"
+            s["Depth"]=v.map{$0.color=="hevc-native10" ? "10 бит":($0.color=="hevc-from8" ? "8 → 10 бит":"8 бит")} ?? "Авто"
             s["Quality"]=v.map{"\($0.mbps) Мбит/с"} ?? "Авто"
             s["Caption"]=v==nil ? "Авто определён по дисплею, на котором открыто окно.":"Выбран сохранённый профиль."
             s["Note"]=v==nil ? "Подстройка под дисплей при переносе окна включена.":"Доступный режим определит хост."
@@ -249,9 +222,9 @@ struct CanvasShell: View {
         ZStack{
             CanvasLayer(data:bytes,invoke:invoke,transparency:transparency)
                 .dropDestination(for:URL.self,action:{urls,_ in
-                    guard model.page == .files,!model.sending,urls.contains(where:\.isFileURL) else{return false}
+                    guard model.page == .files,!model.offlineReview,!model.sending,urls.contains(where:\.isFileURL) else{return false}
                     model.addURLs(urls.filter(\.isFileURL));return true
-                },isTargeted:{targeted=$0 && model.page == .files})
+                },isTargeted:{targeted=$0 && model.page == .files && !model.sending && !model.offlineReview})
                 .task(id:targeted){
                     angle=0
                     if targeted {for i in [-7,7,-4,4,0]{try? await Task.sleep(for:.milliseconds(135));if Task.isCancelled{return};angle=i}}

@@ -124,7 +124,15 @@ import CryptoKit
             precondition(renderer.accept(key: key, ready: ready, failed: failed) == action)
         }
 
+        let health = LocalDiagnostics(start:0,outage:nil)
+        for rtt in [1000,1000,1000,1000,1000,90000] { health.networkSample(microseconds:rtt) }
+        precondition(health.networkWindow().recentRTTMS == 1)
+        for _ in 0..<3 { health.networkSample(microseconds:20000) }
+        precondition(health.networkWindow().recentRTTMS == 20)
         var input = InputBacklog<Int>()
+        precondition(input.append(0, kind: "ping"))
+        _ = input.append(4, kind: "left-down")
+        guard case .event(4) = input.take(), case .idle = input.take() else { preconditionFailure("heartbeat delayed input") }
         precondition(input.append(1, kind: "key-down"))
         _ = input.append(2, kind: "move")
         _ = input.append(3, kind: "move")

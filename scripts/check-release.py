@@ -23,6 +23,7 @@ for package in (mac, windows):
         required=["OFL.txt","LICENSE-x-image.txt","LICENSE-x-text.txt"]
         if package==mac:
             required+=["LocalLink.icns","LocalLinkTemplate.png"]
+            required+=["Fonts/PT_Serif-Web-"+style+".ttf" for style in ("Regular","Italic","Bold")]
         for item in required:
             if not any(path.endswith("/"+item) for path in archive.namelist()):
                 raise SystemExit("Required asset missing: "+item)

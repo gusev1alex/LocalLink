@@ -21,7 +21,7 @@ type Item struct {
 type State struct {
 	Page, Theme, Mode, Transparency, Selected, Offset, Angle                                                                         int
 	Accent                                                                                                                           uint32
-	HighContrast, System, Startup, Host, Receiving, Sending, CanSend, CanReceive, Locked                                             bool
+	HighContrast, System, Startup, Host, Receiving, Sending, CanSend, CanReceive, Locked, Choosing                                   bool
 	Devices                                                                                                                          []Device
 	Left, Right                                                                                                                      []Item
 	Rights                                                                                                                           [4]int
@@ -48,7 +48,7 @@ func (p *painter) tabs(file bool) {
 	p.glass(418, 20, 264, 48, 24, p.rail, .86, false)
 	p.shape(pick(file, 551., 423.), 25, 126, 38, 19, p.soft, 1, false, 3)
 	p.text(486, 50, 21, pick(file, p.muted, p.ink), "Экран", 120, 1, pick(file, 0, 1))
-	p.text(614, 50, 21, pick(file, p.ink, p.muted), "Файлы", 120, 1, pick(file, 1, 0))
+	p.text(pick(file, 614., 611.), 50, 21, pick(file, p.ink, p.muted), "Файлы", 120, 1, pick(file, 1, 0))
 	p.hit("home", "Экран", 418, 20, 132, 48, true)
 	p.hit("files", "Файлы", 550, 20, 132, 48, true)
 	p.glass(1023, 18, 53, 53, 26.5, p.rail, .86, true)
@@ -82,12 +82,12 @@ func (p *painter) home(s State) {
 		p.text(x+94, 244, 17, sub, d.Hint, 390, 0, 2)
 		p.circle(x+29, 361, 6, status)
 		p.label(x+46, 368, 19, status, d.Status, 440)
-		p.hit("select"+strconv.Itoa(k), d.Name+" · "+d.Status, x+20, 186, 470, 205, true)
+		p.hit("select"+strconv.Itoa(k), d.Name+" · "+d.Status, x+20, 186, 470, 205, !s.Locked)
 		title := d.Action
 		if title == "" {
 			title = "Подключиться"
 		}
-		p.button("open"+strconv.Itoa(k), title, x+22, 541, 466, 46, pick(active, p.primary, p.disabled), pick(active, p.onPrimary, p.off), active, active)
+		p.button("open"+strconv.Itoa(k), title, x+22, 541, 466, 46, pick(active && on, p.primary, p.disabled), pick(active && on, p.onPrimary, pick(active, p.muted, p.off)), active && on, active)
 		p.hits[len(p.hits)-1].Label = title + " · " + d.Name
 	}
 	if len(s.Devices) > 2 {
@@ -117,7 +117,7 @@ func (p *painter) filesPage(s State) {
 	p.circle(830, 107, 5, pick(s.Selected >= 0 && s.Selected < len(s.Devices) && s.Devices[s.Selected].Online, p.active, p.off))
 	p.label(846, 114, 19, p.ink, s.Peer, 170)
 	p.line(p.muted, 1.8, 1032, 103, 1040, 111, 1048, 103)
-	p.hit("peer", "Выбор устройства · "+s.Peer, 811, 86, 255, 42, !s.Sending && len(s.Devices) > 1)
+	p.hit("peer", "Выбор устройства · "+s.Peer, 811, 86, 255, 42, s.Page != 2 && !s.Sending && len(s.Devices) > 1)
 	for i, items := range [][]Item{s.Left, s.Right} {
 		x := 32 + 526*float64(i)
 		p.glass(x, 150, 510, 389, 23, p.card, .79, true)
@@ -137,8 +137,8 @@ func (p *painter) filesPage(s State) {
 				p.line(p.files, 2.8, xy...)
 			}
 			p.text(813, 420, 27, p.dropInk, "Положите сюда файл", 450, 1, 1)
-			p.text(813, 451, 18, p.dropSub, "Отправка · "+s.Peer, 450, 1, 0)
-			p.text(53, 590, 20, p.muted, "Отпустите файл над выбранным устройством.", 980, 0, 2)
+			p.text(813, 451, 18, p.dropSub, "В очередь · "+s.Peer, 450, 1, 0)
+			p.text(53, 590, 20, p.muted, "Отпустите файл, затем нажмите «Отправить».", 980, 0, 2)
 			return
 		}
 		if len(items) == 0 {
@@ -153,7 +153,7 @@ func (p *painter) filesPage(s State) {
 				p.box(x+21, y-29, 468, 46, 12, p.soft)
 			}
 			p.icon(x+34, y-18, it.Folder)
-			p.label(x+70, y, 20, pick(selected, p.ink, p.muted), it.Name, 300)
+			p.label(x+70, y, 20, pick(selected, p.ink, p.muted), it.Name, 289)
 			p.text(x+467, y, 17, p.muted, it.Size, 96, 2, 0)
 			p.hit(fmt.Sprintf("item%d-%d", i, j), it.Name+" "+it.Size, x+21, y-29, 468, 46, true)
 		}
@@ -200,8 +200,8 @@ func (p *painter) settings(s State) {
 		dev := s.Devices[s.Selected]
 		p.label(55, 194, 25, p.ink, dev.Name, 347)
 		c := pick(dev.Online, p.active, p.off)
-		p.circle(427, 187, 5, c)
-		p.label(441, 194, 17, c, pick(dev.Online, "В сети", "Не в сети"), 90)
+		p.circle(433, 187, 5, c)
+		p.label(447, 194, 17, c, pick(dev.Online, "В сети", pick(s.Host, "Нет сеанса", "Не в сети")), 87)
 		p.hit("device", dev.Name+" · Права доступа", 55, 159, 462, 50, true)
 		for i, t := range []string{"Экран и управление", "Передача файлов", "Звук", "Микрофон"} {
 			y := float64(250 + i*54)
@@ -237,10 +237,11 @@ func (p *painter) settings(s State) {
 		p.button("mode"+strconv.Itoa(i), title, float64(580+i%3*153), float64(206+i/3*103), 143, 41, pick(sel, c, p.soft), pick(sel, contrast(c), p.ink), sel, true)
 	}
 	p.label(580, 390, 20, p.ink, "Цвет системы", 370)
-	p.toggle(993, 368, s.System)
+	p.toggle(993, 368, s.System && s.Theme >= 2)
 	p.hit("system", "Цвет системы", 580, 354, 465, 50, s.Theme >= 2)
 	if s.Theme >= 2 {
-		for i, c := range []uint32{p.warm, p.files, p.active, p.other} {
+		for i := 0; i < 4; i++ {
+			c := Swatch(s.Theme, i)
 			x := float64(595 + 43*i)
 			p.circle(x, 438, 13, c)
 			p.hit("color"+strconv.Itoa(i), "Цвет "+strconv.Itoa(i+1), x-18, 420, 36, 36, true)
@@ -258,7 +259,7 @@ func (p *painter) settings(s State) {
 	w := 435 * clamp(float64(s.Transparency)/100)
 	p.box(580, 583, 435, 8, 4, p.soft)
 	p.box(580, 583, w, 8, 4, p.warm)
-	p.circle(580+w, 587, 10, p.warm)
+	p.shape(570+w, 577, 20, 20, 10, p.warm, 1, false, 3)
 	p.hit("slider", "Прозрачность панели", 568, 566, 460, 40, true)
 	p.label(580, 623, 16, p.muted, "0% · непрозрачная", 230)
 	p.text(1015, 623, 16, p.muted, "100% · минимум фона", 218, 2, 0)
@@ -267,8 +268,10 @@ func contrast(c uint32) uint32 {
 	return pick(((c>>16)*299+(c>>8&255)*587+(c&255)*114) > 147000, uint32(0x191919), uint32(0xffffff))
 }
 func Swatch(theme, i int) uint32 {
-	c := themes[min(5, max(0, theme))]
-	return []uint32{c.warm, c.files, c.active, c.other}[i%4]
+	// Both shells use these four fixed choices. A custom accent must
+	// never recolor the choices themselves.
+	c := themes[4+theme%2]
+	return []uint32{c.warm, pick(theme%2 == 1, uint32(0xd7c2e4), c.files), c.active, c.other}[i%4]
 }
 func (p *painter) connect(s State) {
 	p.label(35, 65, 31, p.ink, "Подключение к "+s.Peer, 1025)
@@ -283,7 +286,7 @@ func (p *painter) connect(s State) {
 			x, y = 56+float64(i-4)*328, 359
 		}
 		p.label(x, y, 18, p.muted, t, 229)
-		p.label(x, y+36, 25, p.ink, v, 228)
+		p.label(x, y+pick(i < 4, 37., 35.), pick(i < 4, 25, 24), p.ink, v, pick(i < 4, 228., 302.))
 	}
 	p.label(56, 313, 22, p.ink, "Качество", 390)
 	p.text(56, 457, 19, p.muted, s.Note, 969, 0, 2)
@@ -295,6 +298,12 @@ func Render(s State, width int) (*image.RGBA, []Hit) {
 	s.Theme = min(5, max(0, s.Theme))
 	width = min(2560, max(320, width))
 	p := painter{palette: themes[s.Theme], k: float64(width) / 1100, dark: s.Theme%2 == 1, faces: make(map[[2]int]font.Face)}
+	if s.Theme == 2 || s.Theme == 3 {
+		// Device status on the home screen stays neutral in single-accent mode.
+		if s.Page != 0 {
+			p.active = pick(p.dark, uint32(0xa6bad0), p.primary)
+		}
+	}
 	if s.Accent > 0 && s.Theme >= 2 {
 		c := (s.Accent - 1) & 0xffffff
 		p.primary = c
@@ -303,6 +312,9 @@ func Render(s State, width int) (*image.RGBA, []Hit) {
 		if s.Theme < 4 {
 			p.files = c
 			p.onFiles = contrast(c)
+			if s.Page != 0 {
+				p.active = c
+			}
 		}
 	}
 	if s.HighContrast {

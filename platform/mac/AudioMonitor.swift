@@ -10,6 +10,7 @@ final class StereoPCMQueue: @unchecked Sendable {
     private var primed=false
     private var lead:Int
     private let maxLead:Int
+    private let period:Int
     private let tracked: Bool
     private var ingress: Int64 = 0
     private var head: Int64 = 0
@@ -23,6 +24,7 @@ final class StereoPCMQueue: @unchecked Sendable {
         data=Array(repeating:0,count:max(64,rate/16)*2)
         lead=max(32,rate/50)*2
         maxLead=max(32,rate/25)*2
+        period=max(16,rate/100)*2
         self.tracked=tracked
     }
     @discardableResult func append(_ bytes:Data)->Bool{
@@ -45,6 +47,14 @@ final class StereoPCMQueue: @unchecked Sendable {
             }
         }
         if tracked { ingress += Int64(bytes.count / 4) }
+        // Catch up after a burst instead of keeping a permanent 62.5 ms
+        // backlog. Leave one 10 ms packet above the adaptive safety lead.
+        if used > lead + 2 * period {
+            let stale = used - lead - period
+            used -= stale
+            readAt = (readAt + stale) % data.count
+            if tracked { overrun += Int64(stale/2); head += Int64(stale/2) }
+        }
         if used>=lead{primed=true}
         return primed
     }

@@ -12,6 +12,8 @@ env GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H windowsgui' 
 env GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags '-s -w' -o "$app/Contents/Helpers/locallink" ./cmd/locallink
 mkdir -p "$app/Contents/Resources"
 cp platform/mac/LocalLink.icns platform/mac/LocalLinkTemplate.png "$app/Contents/Resources/"
+mkdir -p "$app/Contents/Resources/Fonts"
+cp internal/canvas/fonts/*.ttf "$app/Contents/Resources/Fonts/"
 cp internal/canvas/fonts/*.txt "$app/Contents/Resources/"
 cp scripts/merge-diagnostics.py "$app/Contents/Resources/"
 cp platform/mac/Info.plist "$app/Contents/Info.plist"

@@ -13,7 +13,7 @@ case "$1" in
 esac
 cd "$(dirname "$0")/.."
 root="$PWD"
-version=0.11.13
+version=0.11.14
 update="LocalLink-$version-x64.exe"
 [[ ! -e "$out/$update" && ! -L "$out/$update" ]] || fail "refusing to overwrite $out/$update"
 win="LocalLink-$version-Windows-x64"

@@ -10,7 +10,7 @@ enum DeskStyle {
         Color(red:Double(rgb>>16&255)/255, green:Double(rgb>>8&255)/255, blue:Double(rgb&255)/255)
     }
     static var accent: Color {
-        if mode < 2 { return color(dark ? 0xeeeeec : 0x313130) }
+        if mode < 2 { return color(dark ? 0xb9b9b9 : 0x686868) }
         if UserDefaults.standard.bool(forKey:"llSystemAccent") { return Color(nsColor:.controlAccentColor) }
         let override = UserDefaults.standard.integer(forKey:"llCustomTint")
         return color(override == 0 ? (mode>=4 ? (dark ? 0xd6b2a0 : 0xa96f53) : (dark ? 0x9db5cf : 0x58789b)) : override - 1)

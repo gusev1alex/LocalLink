@@ -1186,6 +1186,7 @@ func wndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 	case 0x2e0:
 		if shell.ready {
 			w.theme.dpi = int(wp & 0xffff)
+			w.refreshFonts()
 			r := (*winRect)(*(*unsafe.Pointer)(unsafe.Pointer(&lp)))
 			user32.NewProc("SetWindowPos").Call(hwnd, 0, uintptr(r.left), uintptr(r.top), uintptr(r.right-r.left), uintptr(r.bottom-r.top), 0x14)
 			w.layout()

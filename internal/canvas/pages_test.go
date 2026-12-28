@@ -40,3 +40,55 @@ func TestLockedOffline(t *testing.T) {
 		}
 	}
 }
+
+func TestOption09Controls(t *testing.T) {
+	if len(themes) != 6 || len(DesktopFonts()) != 3 {
+		t.Fatal("missing palette or private font")
+	}
+	for _, v := range []struct{ x, percent int }{{0, 0}, {12, 0}, {229, 50}, {447, 100}, {459, 100}} {
+		if SliderPercent(v.x, 460) != v.percent {
+			t.Fatal(v)
+		}
+	}
+	for theme := range themes {
+		s := State{Page: 5, Theme: theme, Selected: 1, Action: "Следующий", Hz: "165 Гц", Transparency: 100,
+			Devices: []Device{{Name: strings.Repeat("Ш", 180), Online: true}, {Name: "Second", Hint: strings.Repeat("П", 120)}}}
+		img, hits := Render(s, 1100)
+		if a := img.RGBAAt(708, 54).A; a != 140 {
+			t.Fatal("panel alpha", a)
+		}
+		if a := img.RGBAAt(744, 54).A; a != 255 {
+			t.Fatal("dimmed control", a)
+		}
+		for i, a := range hits {
+			for _, b := range hits[i+1:] {
+				if max(a.X, b.X) < min(a.X+a.W, b.X+b.W) && max(a.Y, b.Y) < min(a.Y+a.H, b.Y+b.H) {
+					t.Fatal("overlap", a, b)
+				}
+			}
+		}
+		s.Selected = -1
+		_, hits = Render(s, 784)
+		if len(hits) != 6 {
+			t.Fatal("collapsed controls", hits)
+		}
+		s.Page = 3
+		s.Accent = 0xFF0001
+		img, _ = Render(s, 784)
+		if theme < 2 {
+			for i := 0; i < len(img.Pix); i += 4 {
+				if img.Pix[i] != img.Pix[i+1] || img.Pix[i] != img.Pix[i+2] {
+					t.Fatal("non-neutral", theme, i)
+				}
+			}
+		} else {
+			seen := map[uint32]bool{}
+			for j := 0; j < 4; j++ {
+				seen[Swatch(theme, j)] = true
+			}
+			if len(seen) != 4 {
+				t.Fatal("duplicated swatches", theme)
+			}
+		}
+	}
+}

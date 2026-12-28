@@ -232,11 +232,8 @@ func redrawFront() {
 		return
 	}
 	shell.key = key
-	img, hits := canvas.Render(state, width)
+	img, hits := canvas.WindowsDIB(state, width)
 	shell.pixels = img.Pix
-	for i := 0; i < len(img.Pix); i += 4 {
-		img.Pix[i], img.Pix[i+2] = img.Pix[i+2], img.Pix[i]
-	}
 	shell.header = bitmapHeader{Size: 40, Width: int32(img.Rect.Dx()), Height: -int32(img.Rect.Dy()), Planes: 1, Bits: 32}
 	shell.width, shell.height, shell.left, shell.top = width, height, left, top
 	hits = append(hits, canvas.Hit{ID: "hide", Label: "Свернуть в трей", X: 6, Y: 4, W: 31, H: 26})
@@ -387,7 +384,7 @@ func canvasClick(i int) {
 		user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&pt)))
 		user32.NewProc("ScreenToClient").Call(b.hwnd, uintptr(unsafe.Pointer(&pt)))
 		if pt.x >= 0 && int(pt.x) < b.width && pt.y >= 0 && int(pt.y) < b.height {
-			shell.transparency = min(100, max(0, int(pt.x)*100/max(1, b.width)))
+			shell.transparency = canvas.SliderPercent(int(pt.x), b.width)
 		} else {
 			shell.transparency = (shell.transparency + 5) % 105
 		}

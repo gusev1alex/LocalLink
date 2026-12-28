@@ -57,6 +57,10 @@ func demo(t, j int) canvas.State {
 		Note: map[int]string{4: "Подстройка под дисплей при переносе окна включена."}[j]}
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "audit" {
+		audit(os.Args[2])
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "icons" {
 		icons()
 		return

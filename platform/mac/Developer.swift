@@ -43,6 +43,9 @@ final class DevSampleStore: @unchecked Sendable {
         switch event{
         case "rtt":add("Сеть RTT",a*1000)
         case "video_decode_submit","video_render_submit","mic_app_pipe_start":times[event+String(seq)] = stamp
+        case "video_app_parsed":
+            add("Чтение → готовый кадр",b)
+            times["parsed"+String(seq)] = stamp
         case "video_decode_done":end("video_decode_submit","Декодирование")
         case "video_app_pipe_read":
             sizes.append((stamp,a))
@@ -50,15 +53,21 @@ final class DevSampleStore: @unchecked Sendable {
             return
         case "video_render_enqueued":
             end("video_render_submit","Передача рендереру")
+            end("parsed","Разбор завершён → очередь")
+            if a != 0 { counters["Сбросы очереди",default:0] += 1 }
             if let last=arrivals.last{add("Интервал кадров",stamp-last)}
             arrivals.append(stamp)
             if arrivals.count>512{arrivals.removeFirst(128)}
-        case "video_render_drop":drops+=1
+        case "video_render_drop":times.removeValue(forKey:"parsed"+String(seq));drops+=1
         case "input_queue_size":counters["Ввод в очереди"]=a
         case "input_app_pipe_send":if a != 0 {add("Ввод в очереди",b);add("HID → приложение",c)}
         case "input_app_ack":
             if a != 0 && b == 10 {add(a==1 ? "Клавиатура ACK" : (a==5 ? "Геймпад ACK":"Мышь ACK"),c)}
-        case "audio_app_queue":counters["Звук, сэмплы"]=c
+        case "audio_pcm_header":counters["Звук, Гц"]=a
+        case "audio_app_queue":
+            if let rate=counters["Звук, Гц"], rate>0 { add("Звук в очереди",c*1_000_000_000/rate) }
+        case "mic_pipe_drop":counters["Потери микрофона, сэмплы",default:0] += a
+        case "mic_capture_callback":add("Блок микрофона",a*1_000_000_000/96000)
         case "audio_overrun_total":counters["Переполнение, сэмплы"]=a
         case "audio_render_callback_sample":counters["Тишина, сэмплы"]=c
         case "mic_app_pipe_done":end("mic_app_pipe_start","Микрофон → pipe")
@@ -124,14 +133,15 @@ struct LiveMeters: View {
     @LinkState(initialValue:[Double]()) private var latency
     var body:some View {
         VStack(alignment:.leading,spacing:4){
-            Text(String(format:"Рендер %.0f кадр/с · %.1f Мбит/с",stats.fps,stats.bitrate))
+            Text(String(format:"В очередь %.0f кадр/с · %.1f Мбит/с",stats.fps,stats.bitrate))
             MiniChart(values:fps,tint:DeskStyle.online)
             Text("Декодирование · медиана "+String(format:"%.2f мс",stats.latency))
             MiniChart(values:latency,tint:DeskStyle.accent)
-            Text("мс   P50 / P95 / P99 / макс.").foregroundStyle(.secondary)
+            Text("P50 / P95 / P99 / макс. · мс или сэмплы").foregroundStyle(.secondary)
             ForEach(stats.summary.keys.sorted(),id:\.self){k in
                 Text(k+"  "+(stats.summary[k] ?? "—"))
             }
+            Text("Интервал кадров ≠ задержка ввода до экрана.")
             Text("Пропуски рендера "+String(stats.drops))
             if let n=stats.acquired,let r=stats.repeated{Text("Захваты "+String(n)+" · повторы "+String(r))}
             else{Text("Захват ПК · нет данных")}

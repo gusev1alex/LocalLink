@@ -55,8 +55,12 @@ func (p *painter) dot(x, y int, c uint32, alpha float64) {
 	i := y*p.img.Stride + x*4
 	b := p.img.Pix[i : i+4 : i+4]
 	if alpha < 1 {
-		if b[3] == 0 {
-			b[0], b[1], b[2], b[3] = byte(float64(byte(c>>16))*alpha), byte(float64(byte(c>>8))*alpha), byte(float64(byte(c))*alpha), byte(alpha*255)
+		if b[3] < 255 {
+			inv := 1 - alpha
+			b[0] = byte(float64(byte(c>>16))*alpha + float64(b[0])*inv + .5)
+			b[1] = byte(float64(byte(c>>8))*alpha + float64(b[1])*inv + .5)
+			b[2] = byte(float64(byte(c))*alpha + float64(b[2])*inv + .5)
+			b[3] = byte(255*alpha + float64(b[3])*inv + .5)
 			return
 		}
 		c = mix(uint32(b[0])<<16|uint32(b[1])<<8|uint32(b[2]), c, alpha)
@@ -102,7 +106,7 @@ func (p *painter) shape(x, y, w, h, r float64, c uint32, opacity float64, glass 
 		if blur == 11 {
 			dx, dy = 7, 10
 		}
-		p.shape(x+dx, y+dy, w, h, r, 0, .15, false, -blur)
+		p.shape(x+dx, y+dy, w, h, r, 0, pick(blur == 3, .17, .15)*opacity, false, -blur)
 	}
 	r = min(r, w/2, h/2)
 	pad := 1 + max(0, -blur*3)
@@ -132,7 +136,7 @@ func (p *painter) shape(x, y, w, h, r float64, c uint32, opacity float64, glass 
 			}
 			p.dot(i, j, c, opacity*a)
 			if glass {
-				t := (.8*u/w + v/h) / 1.64
+				t := clamp((.8*u/w + v/h) / 1.64)
 				light, mid, end, split, to := .45, .03, .13, .62, uint32(0xbbbbbb)
 				if p.dark {
 					light, mid, end, split, to = .105, .015, .12, .66, 0

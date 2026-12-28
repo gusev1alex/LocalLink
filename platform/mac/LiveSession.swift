@@ -16,6 +16,39 @@ func readLinkPipe(_ pipe: FileHandle, limit: Int) throws -> Data? {
     }
 }
 
+// Only for the microphone helper's private stdin pipe. Atomic writes
+// preserve 16-bit sample alignment when a stalled reader fills the pipe.
+struct VoicePipe {
+    private let file: FileHandle
+    private let quantum: Int
+
+    init?(_ file: FileHandle) {
+        let fd = file.fileDescriptor
+        let flags = fcntl(fd, F_GETFL)
+        let limit = fpathconf(fd, _PC_PIPE_BUF)
+        guard flags >= 0, limit >= 2, fcntl(fd, F_SETNOSIGPIPE, 1) == 0,
+              fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else { return nil }
+        self.file = file
+        quantum = limit - limit % 2
+    }
+
+    func send(_ pcm: Data) throws -> Int {
+        guard pcm.count.isMultiple(of: 2) else { throw POSIXError(.EINVAL) }
+        return try pcm.withUnsafeBytes { bytes in
+            var sent = 0
+            while sent < bytes.count {
+                let n = min(bytes.count - sent, quantum)
+                let written = Darwin.write(file.fileDescriptor, bytes.baseAddress! + sent, n)
+                if written < 0 && errno == EINTR { continue }
+                if written < 0 && errno == EAGAIN { break }
+                guard written == n else { throw POSIXError(.EIO) }
+                sent += n
+            }
+            return sent
+        }
+    }
+}
+
 enum SessionPhase: String, CaseIterable {
     case idle, connecting, reconnecting, live, offline, denied, ended
 
@@ -180,6 +213,9 @@ struct InputBacklog<Event> {
             return schedule()
         }
         if kind == "ping", !pending.isEmpty { return false }
+        // Real input provides the same keepalive. Never make a key or click
+        // wait an extra round trip behind an unsent heartbeat.
+        if kind != "ping", pending.last?.kind == "ping" { pending.removeLast() }
         if kind == "move", pending.last?.kind == "move" {
             pending[pending.count - 1].event = event
             return false

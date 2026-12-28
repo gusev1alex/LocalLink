@@ -60,21 +60,30 @@ private final class AnnexBReader {
     func push(_ data: Data, _ out: (Data) throws -> Void) throws {
         bytes.append(contentsOf: data)
         var i = scanned
-        while i + 2 < bytes.count {
-            if bytes[i] == 0 && bytes[i+1] == 0 {
+        // Search the contiguous payload in bulk. Keep the final two bytes
+        // (three for a split four-byte prefix) for the next pipe read.
+        try bytes.withUnsafeBufferPointer { buf in
+            guard let base = buf.baseAddress else { return }
+            while i + 2 < buf.count {
+                guard let zero = memchr(base + i, 0, buf.count - i - 2) else {
+                    i = buf.count - 2
+                    break
+                }
+                i = base.distance(to: zero.assumingMemoryBound(to: UInt8.self))
+                if buf[i+1] != 0 { i += 2; continue }
                 var prefix = 0
-                if bytes[i+2] == 1 { prefix = 3 }
-                else if i+3 < bytes.count && bytes[i+2] == 0 && bytes[i+3] == 1 { prefix = 4 }
-                else if i+3 == bytes.count && bytes[i+2] == 0 { break }
+                if buf[i+2] == 1 { prefix = 3 }
+                else if i+3 < buf.count && buf[i+2] == 0 && buf[i+3] == 1 { prefix = 4 }
+                else if i+3 == buf.count && buf[i+2] == 0 { break }
                 if prefix > 0 {
                     if let begin, i > begin {
                         guard i-begin <= 4_194_304 else { throw DecodeStreamError.malformed }
-                        try out(Data(bytes[begin..<i]))
+                        try out(Data(bytes: base + begin, count: i - begin))
                     }
                     begin = i+prefix; i += prefix; continue
                 }
+                i += 1
             }
-            i += 1
         }
         let trim = begin ?? i
         if trim > 0 {
@@ -1360,6 +1369,7 @@ struct SessionDisplay: Equatable {
             defer { trace?.close() }
             var recovery = VideoQueueRecovery()
             var pipeOffset: Int64 = 0
+            var readAt: Int64 = 0
             h264.earlyTail = true
             hevc.earlyTail = true
             var decoder: HardwareDecoder?
@@ -1367,7 +1377,10 @@ struct SessionDisplay: Equatable {
             var dimensions: CMVideoDimensions?
             let render: (DisplaySample) throws -> Void = { compressed in
                 let seq = compressed.accessUnit
-                trace?.record("video_app_parsed", seq, Int64(CMSampleBufferGetTotalSampleSize(compressed.sample)))
+                // The completing read may contain multiple frames. This
+                // interval includes earlier work in that batch, not wire time.
+                trace?.record("video_app_parsed", seq, Int64(CMSampleBufferGetTotalSampleSize(compressed.sample)),
+                              MacLatencyTrace.now() - readAt)
                 var unit = compressed
                 if !autoDecode, let format = CMSampleBufferGetFormatDescription(compressed.sample) {
                     if decoder == nil || !CMFormatDescriptionEqual(decoder!.format, otherFormatDescription: format) {
@@ -1401,7 +1414,7 @@ struct SessionDisplay: Equatable {
                 trace?.record("video_render_submit", seq, action == .flushAndEnqueue ? 1 : 0)
                 if action == .flushAndEnqueue { renderer.flush() }
                 renderer.enqueue(unit.sample)
-                trace?.record("video_render_enqueued", seq)
+                trace?.record("video_render_enqueued", seq, action == .flushAndEnqueue ? 1 : 0)
                 if let format = CMSampleBufferGetFormatDescription(unit.sample) {
                     let next = CMVideoFormatDescriptionGetDimensions(format)
                     if next.width != dimensions?.width || next.height != dimensions?.height, next.height > 0 {
@@ -1418,6 +1431,7 @@ struct SessionDisplay: Equatable {
             var received = false
             do {
                 while let data = try readLinkPipe(stream, limit: 65_536) {
+                    if trace != nil { readAt = MacLatencyTrace.now() }
                     trace?.record("video_app_pipe_read", 0, Int64(data.count), pipeOffset)
                     pipeOffset += Int64(data.count)
                     if !received {

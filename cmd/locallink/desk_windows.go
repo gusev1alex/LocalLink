@@ -90,16 +90,16 @@ func mixColor(a, b uintptr, p int) uintptr {
 func deskPalette(t *nativeTheme) {
 	dark := scheme%2 == 1
 	if dark {
-		t.canvas, t.card, t.rail, t.ink, t.muted = color(0x151515), color(0x252525), color(0x333333), color(0xf4f4f3), color(0xb9b9b8)
+		t.canvas, t.card, t.rail, t.ink, t.muted = color(0x202020), color(0x2a2a2a), color(0x242424), color(0xdadada), color(0xb3b3b3)
 	} else {
-		t.canvas, t.card, t.rail, t.ink, t.muted = color(0xf6f6f5), color(0xffffff), color(0xececeb), color(0x282827), color(0x616160)
+		t.canvas, t.card, t.rail, t.ink, t.muted = color(0xf5f5f5), color(0xfcfcfc), color(0xe5e5e5), color(0x424242), color(0x666666)
 	}
-	t.accent = t.ink
+	t.accent = color([6]uintptr{0x686868, 0xb9b9b9, 0x58789b, 0x9db5cf, 0xa96f53, 0xd6b2a0}[scheme])
 	if scheme >= 2 {
-		if tint != 0 {
-			t.accent = uintptr(tint - 1)
-		} else {
+		if shell.system {
 			t.accent, _, _ = user32.NewProc("GetSysColor").Call(13)
+		} else if tint != 0 {
+			t.accent = uintptr(tint - 1)
 		}
 	}
 	t.onAccent = 0xffffff

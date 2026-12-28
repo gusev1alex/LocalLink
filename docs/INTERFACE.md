@@ -1,6 +1,6 @@
 # Interface · Option 09
 
-LocalLink 0.11.13 draws the main surfaces using the same native Go renderer in SwiftUI/AppKit and Win32. The 1100 × 687.5 design grid, card positions, eight-tooth gear, shadow offsets, glass gradients and six palettes follow the supplied Option 09 canvas. The renderer embeds PT Serif. Font rasterization, corner clipping and shadow falloff can differ from the reference.
+LocalLink 0.11.14 draws the main surfaces using the same native Go renderer in SwiftUI/AppKit and Win32. The 1100 × 687.5 design grid, card positions, eight-tooth gear, shadow offsets, glass gradients and six palettes follow the supplied Option 09 canvas. The renderer embeds PT Serif. Font rasterization, corner clipping and shadow falloff can differ from the reference.
 
 These are images from the shared drawing code using demonstration data. They show no real peer, file, game or credentials. The example desktop under the session menu is synthetic. The host manages access to Windows. The Mac client opens a viewing session. Secondary forms and platform permission prompts use native controls.
 
@@ -66,4 +66,8 @@ These are images from the shared drawing code using demonstration data. They sho
 
 ## Verification
 
-Run `go run ./cmd/artwork` to reproduce the previews and `go test ./internal/canvas` to verify layout bounds, control identities, offline restrictions and the principal actions across six rendering scales. A render fixture cannot verify platform integration. Windows was cross-compiled. Its physical tray, drag-and-drop and DPI behavior still need a Windows session.
+Run `go run ./cmd/artwork` to reproduce the previews and `go test ./internal/canvas` to verify layout bounds, control identities, offline restrictions and the principal actions across six rendering scales. On Apple Silicon, `bash scripts/probe-canvas.sh` runs the production Swift CGImage bridge and Win32 pre-blit DIB conversion on identical synthetic states. It compares all four pixel channels and control metadata for 36 combinations and also emits host-specific previews. The session page is a Mac client overlay. Its Windows buffer is a parity test only. The public session previews include a synthetic desktop for context.
+
+The compact panel keeps text and icons opaque over adjustable glass. The second display and primary button have separate hit areas. For more than two outputs, use the next-display action. The four color controls show fixed choices on both platforms. Monochrome disables accent changes. The drag target adds files to the queue and sending requires a separate action.
+
+A render fixture cannot verify platform integration. Windows was cross-compiled. Its physical tray, drag-and-drop and DPI behavior still need a Windows session.

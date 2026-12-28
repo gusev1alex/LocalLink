@@ -132,6 +132,11 @@ func closeTray() {
 }
 func bringForward(hwnd uintptr) {
 	user32.NewProc("ShowWindow").Call(hwnd, 9)
+	// State updates while hidden deliberately skip rasterization. WM_PAINT
+	// only blits cached pixels, so refresh them on every tray restore.
+	if hwnd == w.hwnd {
+		redrawFront()
+	}
 	user32.NewProc("SetForegroundWindow").Call(hwnd)
 }
 func trayMenu() {

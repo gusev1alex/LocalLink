@@ -1,6 +1,7 @@
 package main
 
 import (
+	"locallink/internal/canvas"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -91,13 +92,40 @@ func gdiFont(size, weight int) uintptr {
 	return font
 }
 
+var fontHandles []uintptr
+
 func (s *windowState) installTheme() {
+	for _, data := range canvas.DesktopFonts() {
+		var count uint32
+		handle, _, _ := gdi32.NewProc("AddFontMemResourceEx").Call(uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 0, uintptr(unsafe.Pointer(&count)))
+		runtime.KeepAlive(data)
+		if handle != 0 {
+			fontHandles = append(fontHandles, handle)
+		}
+	}
 	readAppearance()
 	s.theme.dpi = windowDPI(s.hwnd)
-	s.font = gdiFont(s.dp(15), 400)
-	s.theme.title = gdiFont(s.dp(27), 600)
-	s.theme.strong = gdiFont(s.dp(19), 600)
+	s.refreshFonts()
 	s.updatePalette()
+}
+
+func (s *windowState) refreshFonts() {
+	old := []uintptr{s.font, s.theme.title, s.theme.strong}
+	s.font = gdiFont(s.dp(15), 400)
+	s.theme.title = gdiFont(s.dp(27), 700)
+	s.theme.strong = gdiFont(s.dp(19), 700)
+	for _, c := range s.theme.controls {
+		face := s.font
+		if c.handle == s.hostState {
+			face = s.theme.strong
+		}
+		sendMessage.Call(c.handle, wmSetFont, face, 0)
+	}
+	for _, handle := range old {
+		if handle != 0 {
+			gdi32.NewProc("DeleteObject").Call(handle)
+		}
+	}
 }
 
 func color(rgb uintptr) uintptr { return (rgb&0xff)<<16 | rgb&0xff00 | (rgb>>16)&0xff }
@@ -126,6 +154,12 @@ func (s *windowState) updatePalette() {
 }
 
 func (s *windowState) closeTheme() {
+	defer func() {
+		for _, h := range fontHandles {
+			gdi32.NewProc("RemoveFontMemResourceEx").Call(h)
+		}
+		fontHandles = nil
+	}()
 	for _, brush := range s.theme.brushes {
 		gdi32.NewProc("DeleteObject").Call(brush)
 	}

@@ -46,6 +46,7 @@ private final class VoiceCapture: NSObject, AVCaptureAudioDataOutputSampleBuffer
     private let queue = DispatchQueue(label: "LocalLink microphone", qos: .userInitiated)
     private let session = AVCaptureSession()
     private let pipe: FileHandle
+    private let writer: VoicePipe?
     private var stopped = false
     private let trace: MacLatencyTrace?
     private var offset: Int64 = 0
@@ -53,14 +54,14 @@ private final class VoiceCapture: NSObject, AVCaptureAudioDataOutputSampleBuffer
     init(pipe: FileHandle, trace: MacLatencyTrace?) {
         self.pipe = pipe
         self.trace = trace
+        writer = VoicePipe(pipe)
         super.init()
-        _ = fcntl(pipe.fileDescriptor, F_SETNOSIGPIPE, 1)
     }
 
     func start(uid: String) {
         queue.async { [self] in
             guard !stopped else { return }
-            guard !uid.isEmpty, let device = RemoteDeviceChoice.inputs().first(where: { $0.uniqueID == uid }),
+            guard writer != nil, !uid.isEmpty, let device = RemoteDeviceChoice.inputs().first(where: { $0.uniqueID == uid }),
                   let input = try? AVCaptureDeviceInput(device: device),
                   session.canAddInput(input) else { finish(); return }
             session.addInput(input)
@@ -87,7 +88,7 @@ private final class VoiceCapture: NSObject, AVCaptureAudioDataOutputSampleBuffer
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard !stopped else { return }
+        guard !stopped, let writer else { return }
         guard let format = CMSampleBufferGetFormatDescription(sample),
               let desc = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
               desc.mFormatID == kAudioFormatLinearPCM, desc.mChannelsPerFrame == 1, desc.mSampleRate == 48000,
@@ -106,9 +107,10 @@ private final class VoiceCapture: NSObject, AVCaptureAudioDataOutputSampleBuffer
         guard copied == kCMBlockBufferNoErr else { stop(); return }
         do {
             trace?.record("mic_app_pipe_start", 0, Int64(count), offset)
-            try pipe.write(contentsOf: pcm)
-            trace?.record("mic_app_pipe_done", 0, Int64(count), offset)
-            offset += Int64(count)
+            let sent = try writer.send(pcm)
+            trace?.record("mic_app_pipe_done", 0, Int64(sent), offset)
+            offset += Int64(sent)
+            if sent < count { trace?.record("mic_pipe_drop", 0, Int64((count-sent)/2)) }
         } catch { stop() }
     }
 }

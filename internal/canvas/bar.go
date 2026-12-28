@@ -23,9 +23,12 @@ func (p *painter) bar(s State, demo bool) {
 		}
 	}
 	p.glass(570, 35, 486, 58, 29, p.card, pick(demo, .86, 1.), demo)
+	if !demo {
+		p.fadePanel(570, 35, 486, 58, s.Transparency)
+	}
 	p.label(590, 70, 19, p.ink, s.Hz, 90)
 	p.circle(686, 63, 5, p.active)
-	p.hit("quality", "Качество, файлы и ввод", 570, 35, 132, 58, true)
+	p.hit("quality", "Частота дисплея Mac · качество, файлы и ввод", 570, 35, 132, 58, true)
 	for i, label := range []string{"Дисплеи", "Звук", "Микрофон", "Ввод и файлы", "Отключиться"} {
 		x := float64(744 + 62*i)
 		if i == 0 && s.Selected >= 0 || i == 1 && s.Rights[0] == 1 || i == 2 && s.Rights[1] == 1 {
@@ -56,28 +59,50 @@ func (p *painter) bar(s State, demo bool) {
 		return
 	}
 	p.glass(660, 111, 396, 272, 20, p.card, pick(demo, .86, 1.), demo)
-	p.label(680, 148, 25, p.ink, "Дисплеи", 338)
+	if !demo {
+		p.fadePanel(660, 111, 396, 272, s.Transparency)
+	}
+	p.label(680, 148, 25, p.ink, "Дисплеи", 210)
+	if s.Action != "" {
+		p.text(1034, 146, 17, p.muted, s.Action, 132, 2, 0)
+		p.hit("nextDisplay", "Следующий дисплей", 898, 120, 139, 38, !s.Choosing)
+	}
 	if len(s.Devices) == 0 {
 		p.label(680, 202, 18, p.muted, "Нет доступных выходов", 353)
 	}
 	for i, d := range s.Devices[:min(2, len(s.Devices))] {
 		y := float64(163 + i*86)
 		if i == s.Selected {
-			p.box(680, y, 355, 81, 15, p.soft)
+			p.box(680, y, 355, pick(i == 0, 81., 65.), 15, p.soft)
 		}
 		p.label(695, y+27, 21, p.ink, d.Name, 302)
-		p.label(695, y+54, 16, pick(d.Online, p.active, p.muted), d.Hint, 316)
+		p.label(695, y+pick(i == 0, 53., 51.), 16, pick(d.Online, p.active, p.muted), d.Hint, 296)
 		if d.Online {
 			p.line(p.active, 2, 998, y+41, 1005, y+48, 1019, y+30)
 		}
-		p.hit("screen"+strconv.Itoa(i), d.Name+" · "+d.Hint, 680, y, 355, 81, true)
+		p.hit("screen"+strconv.Itoa(i), d.Name+" · "+d.Hint, 680, y, 355, pick(i == 0, 81., 65.), true)
 	}
 	p.button("primary", "Сделать основным", 680, 319, 355, 42, p.soft, pick(s.Locked, p.off, p.ink), false, !s.Locked)
 }
+
+// Scale only the premultiplied glass. Controls remain legible at every setting.
+func (p *painter) fadePanel(x, y, w, h, transparency int) {
+	alpha := 1 - .45*clamp(float64(transparency)/100)
+	for j := int(float64(y) * p.k); j < int(math.Ceil(float64(y+h)*p.k)); j++ {
+		row := p.img.Pix[j*p.img.Stride:]
+		for i := 4 * int(float64(x)*p.k); i < 4*int(math.Ceil(float64(x+w)*p.k)); i++ {
+			row[i] = byte(float64(row[i])*alpha + .5)
+		}
+	}
+}
+
 func DemoBar(s State, width int) *image.RGBA {
 	initFonts.Do(loadFonts)
 	p := painter{img: image.NewRGBA(image.Rect(0, 0, width, (width*9+8)/16)), k: float64(width) / 1100, palette: themes[s.Theme], dark: s.Theme%2 == 1, faces: make(map[[2]int]font.Face)}
 	defer p.finish()
+	if s.Theme == 2 || s.Theme == 3 {
+		p.active = pick(p.dark, uint32(0xa6bad0), p.primary)
+	}
 	p.ground()
 	p.bar(s, true)
 	return p.img

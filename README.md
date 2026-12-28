@@ -20,11 +20,11 @@ LocalLink connects an interactive Windows desktop to an Apple Silicon Mac direct
 
 | Platform | Package |
 | --- | --- |
-| macOS · Apple Silicon | [LocalLink 0.11.13 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/LocalLink-0.11.13-macOS-arm64.zip) |
-| Windows · x64 | [LocalLink 0.11.13 · installer](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/LocalLink-0.11.13-x64.exe) |
-| Windows · portable + corresponding FFmpeg sources | [LocalLink 0.11.13 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/LocalLink-0.11.13-Windows-x64.zip) |
+| macOS · Apple Silicon | [LocalLink 0.11.14 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.14/LocalLink-0.11.14-macOS-arm64.zip) |
+| Windows · x64 | [LocalLink 0.11.14 · installer](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.14/LocalLink-0.11.14-x64.exe) |
+| Windows · portable + corresponding FFmpeg sources | [LocalLink 0.11.14 · ZIP](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.14/LocalLink-0.11.14-Windows-x64.zip) |
 
-[All releases](https://github.com/gusev1alex/LocalLink/releases) · [Release notes](docs/RELEASE-0.11.13.md) · [Signed manifest](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/manifest.json) · [Manifest signature](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.13/manifest.sig)
+[All releases](https://github.com/gusev1alex/LocalLink/releases) · [Release notes](docs/RELEASE-0.11.14.md) · [Signed manifest](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.14/manifest.json) · [Manifest signature](https://github.com/gusev1alex/LocalLink/releases/download/v0.11.14/manifest.sig)
 
 **First connection**
 
@@ -65,7 +65,7 @@ The UI uses neutral backgrounds, restrained accents, soft depth, fine-grain text
 </tr>
 </table>
 
-These previews use the shared 0.11.13 desktop renderer with synthetic data. [All six themes and design review](docs/INTERFACE.md).
+These previews use the shared 0.11.14 desktop renderer with synthetic data. [All six themes and design review](docs/INTERFACE.md).
 
 Closing the window keeps LocalLink in the Mac menu bar or Windows notification area. Click the menu bar icon or right-click the tray icon for Settings, Stop, Check for Updates and Quit. Use Quit before replacing the app. A closed window can still receive authorized transfers.
 
@@ -79,7 +79,19 @@ Open the gear → Diagnostics and display → Developer mode on Mac. Choose loca
 
 Frame intervals measure cadence, not mouse-to-screen delay. Packet counts include repeats. GPU load, physical scanout and full click-to-photon timing are not yet available in the overlay. See [recording instructions](docs/RELEASE-0.11.12.md).
 
-### Measured improvements
+### 0.11.14 performance checks
+
+The Mac parser scans Annex B chunks in bulk. Auto uses the lower median of 4–6 recent RTT samples to avoid reacting to one spike. The existing two low-throughput windows and safe input handoff still apply. A queued heartbeat yields to real input. A stalled microphone pipe can discard unsent whole samples and reports those losses in developer mode.
+
+| Synthetic Mac stage | 0.11.13 | 0.11.14 |
+| --- | ---: | ---: |
+| H.264 parse and sample creation, P50 / P95 | 41.21 / 64.88 µs | 16.08 / 33.25 µs |
+| HEVC Main10 parse and sample creation, P50 / P95 | 27.29 / 38.33 µs | 9.79 / 17.00 µs |
+| PCM retained after a single 70 ms burst at 48 kHz, initial lead | 62.5 ms | 30 ms |
+
+Each codec used the same 24 synthetic 2560×1440 frames for 40 passes in both builds, with up to 32 KiB per read. Timing ends before decoding. Run `bash scripts/probe-latency.sh --parse-only` with FFmpeg installed. The audio test uses in-memory samples. Trimming a burst trades stale audio for a possible gap. Startup remains at 20 ms, with adaptive recovery up to 40 ms.
+
+### Earlier measurements
 
 | Measurement | Before | After |
 | --- | ---: | ---: |
@@ -87,7 +99,7 @@ Frame intervals measure cadence, not mouse-to-screen delay. Packet counts includ
 | HEVC frame preparation, synthetic Mac test (median) | 7.16 ms | 0.17 ms |
 | Initial Mac audio queue, synthetic test | 40 ms | 20 ms |
 
-The 0.11.12 video test uses 24 synthetic 2560×1440 frames per codec and a target cadence of 165 Hz. Decoder time itself increased slightly in this short test. These are isolated stage measurements, not gaming latency. Real Windows/Mac 0.11.13 streaming, gaming FPS, 10-bit capture, physical input and audio remain unverified.
+The 0.11.12 video test uses 24 synthetic 2560×1440 frames per codec and a target cadence of 165 Hz. Decoder time itself increased slightly in this short test. These are isolated stage measurements, not gaming latency. Real Windows/Mac 0.11.14 streaming, gaming FPS, 10-bit capture, physical input and audio remain unverified.
 
 ## Network and security
 

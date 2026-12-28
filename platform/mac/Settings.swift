@@ -49,10 +49,10 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 }
 
 enum LinkPalette {
-    static let canvas = adaptive(light: 0xf6f6f5,dark:0x151515)
-    static let card = adaptive(light:0xffffff,dark:0x272727)
-    static let sidebar = adaptive(light:0xe5e5e3,dark:0x222222)
-    static let line = adaptive(light:0xe8e8e7,dark:0x333333)
+    static let canvas = adaptive(light: 0xf5f5f5,dark:0x202020)
+    static let card = adaptive(light:0xfcfcfc,dark:0x2a2a2a)
+    static let sidebar = adaptive(light:0xe5e5e5,dark:0x242424)
+    static let line = adaptive(light:0xe8e8e8,dark:0x333333)
     static var accent: Color { DeskStyle.accent }
     static let selection = adaptive(light:0xffffff,dark:0x343434)
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
